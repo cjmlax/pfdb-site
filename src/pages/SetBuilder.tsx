@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { fetchTable } from '../api/teable';
@@ -7,20 +7,21 @@ import FrogRowSlots from '../components/FrogRow';
 import FrogTextInput from '../components/FrogTextInput';
 import { IconMoon, IconPhone, IconSun } from '../components/IconTheme';
 import IconVerified from '../components/IconVerified';
+import SetDownloadDialog from '../components/SetDownloadDialog';
 import OptionMenu, { type MenuOption } from '../components/OptionMenu';
 import { useFrogEntry } from '../hooks/useFrogEntry';
 import { useFrogLook } from '../hooks/useFrogLook';
 import { useFrogOptions, type FrogOptions } from '../hooks/useFrogOptions';
 import { breedLevel } from '../utils/breeds';
 import {
-  EMPTY_FROG, decodeFrogParam, encodeFrogParam, frogId, frogName, gameSetCode, isComplete,
+  EMPTY_FROG, MAX_SET_FROGS, decodeFrogParam, encodeFrogParam, frogId, frogName, gameSetCode, isComplete,
   type CompleteFrogSel, type FrogSel,
 } from '../utils/frogIds';
 import { setLoopSeconds } from '../utils/frogArt';
+import { BASIC_DOWNLOAD, DETAILED_DOWNLOAD, type SetDownloadChoices } from '../utils/setDownloadChoices';
 import { downloadSetGif } from '../utils/setGif';
-import { downloadSetImage, type SetDetails, type SetImageMode } from '../utils/setImage';
+import { downloadSetImage, type SetImageMode, type SetText } from '../utils/setImage';
 
-const MAX_SET_FROGS = 8;
 const MAX_TITLE = 40;
 const URL_DELAY_MS = 300; // browsers limit how often a page may rewrite its URL
 
@@ -29,6 +30,17 @@ const MODES: MenuOption<SetImageMode>[] = [
   { value: 'dark',  label: 'Dark theme',  icon: <IconMoon /> },
   { value: 'app',   label: 'App theme',   icon: <IconPhone /> },
 ];
+
+type CopyFormat = 'url' | 'app' | 'pfdb';
+const COPY_FORMATS: MenuOption<CopyFormat>[] = [
+  { value: 'url',  label: 'Full URL' },
+  { value: 'app',  label: 'App String' },
+  { value: 'pfdb', label: 'PFDB String' },
+];
+
+type DownloadKind = 'image' | 'gif' | 'detailed-image' | 'detailed-gif' | 'custom';
+
+const BUTTON_RESET_MS = 2000; // how long a menu button shows what it just did
 
 interface Row { key: number; sel: FrogSel }
 
@@ -57,6 +69,13 @@ function withMove(s: SetState, from: number, to: number): SetState {
   const frogs = [...s.frogs];
   [frogs[from], frogs[to]] = [frogs[to], frogs[from]];
   return { ...s, frogs };
+}
+
+// Puts a copy of a frog directly below it.
+function withClone(s: SetState, key: number): SetState {
+  const i = s.frogs.findIndex(f => f.key === key);
+  if (i < 0 || s.frogs.length >= MAX_SET_FROGS) return s;
+  return { ...s, frogs: s.frogs.toSpliced(i + 1, 0, { key: s.nextKey, sel: s.frogs[i].sel }), nextKey: s.nextKey + 1 };
 }
 
 // The page's theme, from the saved setting: on a fresh load the page's theme
@@ -92,10 +111,29 @@ function IconTrash() {
   );
 }
 
+function IconClone() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+      <circle cx="9" cy="12" r="7"/>
+      <circle cx="15" cy="12" r="7"/>
+    </svg>
+  );
+}
+
+// A menu button's text, and what replaces it for a moment after it's used.
+function SwapText({ text, swapped, showSwapped }: { text: string; swapped: string; showSwapped: boolean }) {
+  return (
+    <span className="set-menu-text">
+      <span style={{ visibility: showSwapped ? 'hidden' : undefined }}>{text}</span>
+      <span style={{ visibility: showSwapped ? undefined : 'hidden' }}>{swapped}</span>
+    </span>
+  );
+}
+
 // ── One slot ──────────────────────────────────────────────────────────────────
 
 function SetRow({
-  n, sel, inSet, disabled, level, options, onChange, onUp, onDown, onRemove,
+  n, sel, inSet, disabled, level, options, onChange, onFilled, onUp, onDown, onRemove, onClone, cloneTitle = 'Clone',
 }: {
   n: number;
   sel: FrogSel;
@@ -104,9 +142,12 @@ function SetRow({
   level: number | null;
   options: FrogOptions;
   onChange: (sel: FrogSel) => void;
+  onFilled?: (change: 1 | -1) => void; // counts the row's boxes holding text
   onUp?: () => void; // each control is greyed out without its handler
   onDown?: () => void;
   onRemove?: () => void;
+  onClone?: () => void;
+  cloneTitle?: string;
 }) {
   const { entry } = useFrogEntry();
   const complete = isComplete(sel);
@@ -123,15 +164,16 @@ function SetRow({
             lookup={options.lookup}
             disabled={disabled}
             required={inSet}
+            onFilled={onFilled}
           />
         ) : (
           <>
             <ComboBox label={`Frog ${n} Base Color`} placeholder="Base Color" options={options.baseOpts} presorted
-              disabled={disabled} initialSelection={sel.base} onSelect={o => onChange({ ...sel, base: o })} />
+              disabled={disabled} initialSelection={sel.base} onFilled={onFilled} onSelect={o => onChange({ ...sel, base: o })} />
             <ComboBox label={`Frog ${n} Secondary Color`} placeholder="Secondary Color" options={options.secOpts} presorted
-              disabled={disabled} initialSelection={sel.sec} onSelect={o => onChange({ ...sel, sec: o })} />
+              disabled={disabled} initialSelection={sel.sec} onFilled={onFilled} onSelect={o => onChange({ ...sel, sec: o })} />
             <ComboBox label={`Frog ${n} Breed`} placeholder="Breed" options={options.breedOpts} presorted
-              disabled={disabled} initialSelection={sel.breed} onSelect={o => onChange({ ...sel, breed: o })} />
+              disabled={disabled} initialSelection={sel.breed} onFilled={onFilled} onSelect={o => onChange({ ...sel, breed: o })} />
             {/* The text box has its own check mark or X. */}
             <span className="set-row-status">
               {inSet && (
@@ -148,6 +190,7 @@ function SetRow({
         <button type="button" disabled={!onUp} onClick={onUp} aria-label={`Move frog ${n} up`} title="Move up"><IconArrow /></button>
         <button type="button" disabled={!onDown} onClick={onDown} aria-label={`Move frog ${n} down`} title="Move down"><IconArrow down /></button>
         <button type="button" className="is-remove" disabled={!onRemove} onClick={onRemove} aria-label={`Remove frog ${n}`} title="Remove"><IconTrash /></button>
+        <button type="button" disabled={!onClone} onClick={onClone} aria-label={`Clone frog ${n}`} title={cloneTitle}><IconClone /></button>
       </div>
     </li>
   );
@@ -166,8 +209,10 @@ export default function SetBuilder() {
   const [title, setTitle] = useState('');
   const [mode, setMode] = useState<SetImageMode>(pageTheme);
   const [notice, setNotice] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
-  const [gif, setGif] = useState<{ detailed: boolean; percent: number } | null>(null); // while a GIF is being made
+  const [copied, setCopied] = useState(0); // copies made since the button last reset
+  const [started, setStarted] = useState(0); // the same for downloads
+  const [makingGif, setMakingGif] = useState(false);
+  const [customizing, setCustomizing] = useState(false);
   const rowRef = useRef<HTMLDivElement>(null);
 
   // The set lives in the URL (?frogs=18:11:0_18:4:0&title=…) so it can be shared
@@ -187,9 +232,9 @@ export default function SetBuilder() {
   const complete = frogs.map(f => f.sel).filter((s): s is CompleteFrogSel => isComplete(s));
   const allValid = complete.length === frogs.length;
   const ready = allValid && frogs.length > 0;
-  const frogString = lookup ? encodeFrogParam(complete, lookup) : ''; // for the URL
+  const frogString = lookup ? encodeFrogParam(complete, lookup) : ''; // the site's own format, as in the URL
   const ids = complete.map(s => lookup && frogId(s, lookup));
-  const setCode = gameSetCode(ids.filter(id => id !== null)); // for copying and the detailed downloads
+  const setCode = gameSetCode(ids.filter(id => id !== null)); // the game's format
   const cleanTitle = title.trim();
   // Written by hand to keep the Frog_IDs' colons readable, as in frogSearch.
   const parts = [frogString && `frogs=${frogString}`, cleanTitle && new URLSearchParams({ title: cleanTitle }).toString()].filter(Boolean);
@@ -205,9 +250,15 @@ export default function SetBuilder() {
 
   useEffect(() => {
     if (!copied) return;
-    const timer = setTimeout(() => setCopied(false), 2000);
+    const timer = setTimeout(() => setCopied(0), BUTTON_RESET_MS);
     return () => clearTimeout(timer);
   }, [copied]);
+
+  useEffect(() => {
+    if (!started) return;
+    const timer = setTimeout(() => setStarted(0), BUTTON_RESET_MS);
+    return () => clearTimeout(timer);
+  }, [started]);
 
   const levelByBreed = useMemo(() => new Map((breeds ?? []).map(b => [b.id, breedLevel(b)])), [breeds]);
   const levelOf = (sel: FrogSel): number | null => {
@@ -218,57 +269,81 @@ export default function SetBuilder() {
   const levels = frogs.map(f => levelOf(f.sel)).filter((n): n is number => n !== null);
   const minLevel = levels.length ? Math.max(...levels) : null;
 
-  async function copy() {
+  async function copy(format: CopyFormat) {
+    // The URL is built here because the address bar's lags a moment behind edits.
+    const text = {
+      url:  window.location.origin + location.pathname + search,
+      app:  setCode,
+      pfdb: frogString,
+    }[format];
     setNotice(null);
     try {
-      await navigator.clipboard.writeText(setCode);
-      setCopied(true);
+      await navigator.clipboard.writeText(text);
+      setCopied(n => n + 1);
     } catch {
-      setNotice(`Your browser blocked copying. The set's string is ${setCode}`);
+      setNotice(`Your browser blocked copying. The set's ${format === 'url' ? 'URL' : 'string'} is ${text}`);
     }
   }
 
-  const setDetails = (): SetDetails => ({
-    frogs: complete.map((s, i) => ({ name: frogName(s), id: ids[i] ?? '—' })),
-    code:  setCode,
-  });
-
-  async function download(detailed: boolean) {
-    setNotice(null);
-    try {
-      await downloadSetImage({
-        slots: [...(rowRef.current?.children ?? [])] as HTMLElement[],
-        title: cleanTitle,
-        mode,
-        details: detailed ? setDetails() : undefined,
-      });
-    } catch (e) {
-      setNotice((e as Error).message);
-    }
-  }
-
-  // Offered only when something in the set moves.
+  // GIFs are offered only when something in the set moves.
   const lookOf = useFrogLook();
   const looks = complete.map(s => lookOf(s.base.id, s.sec.id, s.breed.id));
   const animated = setLoopSeconds(looks) !== null;
 
-  async function downloadGif(detailed: boolean) {
+  function downloadText(c: SetDownloadChoices): SetText {
+    const columns = [
+      { on: c.names,  strong: true, texts: complete.map(frogName) },
+      { on: c.levels, texts: complete.map(s => `Lvl:${levelOf(s) ?? '—'}`) },
+      { on: c.ids,    texts: ids.map(id => id ?? '—') },
+    ];
+    return {
+      title:    c.title ? cleanTitle : '',
+      minLevel: c.minLevel ? `Min Lvl: ${minLevel ?? '—'}` : '',
+      code:     { none: '', pfdb: frogString, app: setCode }[c.code],
+      list:     c.list ? columns.filter(col => col.on) : [],
+    };
+  }
+
+  async function download(choices: SetDownloadChoices, background: SetImageMode, suffix: string) {
+    const shared = { text: downloadText(choices), mode: background, fileName: { title: cleanTitle, suffix } };
     setNotice(null);
-    setGif({ detailed, percent: 0 });
+    setStarted(n => n + 1);
+    setMakingGif(choices.animated);
     try {
-      await downloadSetGif({
-        looks,
-        title: cleanTitle,
-        mode,
-        details: detailed ? setDetails() : undefined,
-        onProgress: f => setGif({ detailed, percent: Math.floor(f * 100) }),
-      });
+      if (choices.animated) await downloadSetGif({ looks, ...shared });
+      else await downloadSetImage({ slots: [...(rowRef.current?.children ?? [])] as HTMLElement[], ...shared });
     } catch (e) {
       setNotice((e as Error).message);
+      setStarted(0);
     } finally {
-      setGif(null);
+      setMakingGif(false);
     }
   }
+
+  const closeCustomize = useCallback(() => setCustomizing(false), []);
+
+  function pickDownload(kind: DownloadKind) {
+    if (kind === 'custom') { setCustomizing(true); return; }
+    const detailed = kind.startsWith('detailed');
+    void download(
+      { ...(detailed ? DETAILED_DOWNLOAD : BASIC_DOWNLOAD), animated: kind.endsWith('gif') },
+      mode,
+      detailed ? ' (detailed)' : '',
+    );
+  }
+
+  const gifOption = { disabled: !animated, title: animated ? undefined : 'Only for sets with an animated frog' };
+  const downloadOptions: MenuOption<DownloadKind>[] = [
+    { value: 'image',          label: 'Basic Image' },
+    { value: 'gif',            label: 'Basic GIF', ...gifOption },
+    { value: 'detailed-image', label: 'Detailed Image' },
+    { value: 'detailed-gif',   label: 'Detailed GIF', ...gifOption },
+    { value: 'custom',         label: 'Customize' },
+  ];
+
+  // A clone may not push out a frog that's being entered in the last free slot.
+  const [draftBoxes, countDraftBox] = useReducer((n: number, change: 1 | -1) => n + change, 0);
+  const canClone = frogs.length + (draftBoxes > 0 ? 1 : 0) < MAX_SET_FROGS;
 
   const last = frogs.length - 1;
   const emptyRows = Array.from({ length: MAX_SET_FROGS - frogs.length }, (_, i) =>
@@ -278,7 +353,9 @@ export default function SetBuilder() {
     <div>
       <h1>Set Builder</h1>
       <p className="search-hint" style={{ marginTop: 0 }}>
-        This page allows you to design and share your own frog sets. As frogs are added below, they'll appear in the preview box. Frogs can be reordered using the up and down arrows, or removed with the trash can icon beside it. The page's URL can be bookmarked and shared, or the options below the preview box allow for additional ways to save and share your set.</p>
+        This page allows you to design and share your own frog sets. As frogs are added, their preview appears in the
+        box below. Frogs can be reordered, removed, or cloned with the icons beside them. Use the options below the
+        set preview box to download and share.</p>
       <div className={`set-stage is-${mode}`}>
         <OptionMenu label="Background (also used for downloads)" options={MODES} value={mode} onChange={setMode} iconOnly />
         <div className="frog-row-box">
@@ -304,19 +381,31 @@ export default function SetBuilder() {
         <button type="button" className="csv-btn" disabled title="Feature coming soon.">
           Save to Account
         </button>
-        <button type="button" className="csv-btn" disabled={!ready} onClick={() => void copy()}>
-          {copied ? 'Copied!' : 'Copy String to Clipboard'}
-        </button>
-        <button type="button" className="csv-btn" disabled={!ready} onClick={() => void download(false)}>Download Frog Image</button>
-        <button type="button" className="csv-btn" disabled={!ready} onClick={() => void download(true)}>Download Detailed Set Image</button>
-        {(animated || gif) && [false, true].map(detailed => (
-          <button key={String(detailed)} type="button" className="csv-btn" disabled={!ready || gif !== null} onClick={() => void downloadGif(detailed)}>
-            {gif?.detailed === detailed
-              ? `Creating GIF… ${gif.percent}%`
-              : `Download ${detailed ? 'Detailed' : 'Animated'} GIF`}
-          </button>
-        ))}
+        <OptionMenu
+          label="Copy to clipboard as"
+          options={COPY_FORMATS}
+          onChange={format => void copy(format)}
+          disabled={!ready}
+          text={<SwapText text="Copy to Clipboard" swapped="Copied!" showSwapped={copied > 0} />}
+        />
+        <OptionMenu
+          label="Download"
+          options={downloadOptions}
+          onChange={pickDownload}
+          disabled={!ready || makingGif}
+          text={<SwapText text="Download" swapped="Initiating..." showSwapped={started > 0 || makingGif} />}
+        />
       </div>
+      {customizing && (
+        <SetDownloadDialog
+          hasTitle={cleanTitle !== ''}
+          canAnimate={animated}
+          modes={MODES}
+          pageMode={mode}
+          onDownload={(choices, background) => { setCustomizing(false); void download(choices, background, ' (custom)'); }}
+          onClose={closeCustomize}
+        />
+      )}
       <p className="set-notice" role="status">{notice}</p>
       <div className="set-min-level">
         <button type="button" className="set-info" aria-label="About the minimum level" aria-describedby="set-min-level-help">
@@ -342,6 +431,8 @@ export default function SetBuilder() {
             onUp={i > 0 ? () => setSet(s => withMove(s, i, i - 1)) : undefined}
             onDown={i < last ? () => setSet(s => withMove(s, i, i + 1)) : undefined}
             onRemove={() => setSet(s => ({ ...s, frogs: s.frogs.filter(x => x.key !== f.key) }))}
+            onClone={canClone && isComplete(f.sel) ? () => setSet(s => withClone(s, f.key)) : undefined}
+            cloneTitle={canClone ? undefined : `A set holds up to ${MAX_SET_FROGS} frogs`}
           />
         ))}
         {emptyRows.map((r, i) => (
@@ -354,6 +445,7 @@ export default function SetBuilder() {
             level={null}
             options={options}
             onChange={sel => setSet(s => withSel(s, set.draft.key, sel))}
+            onFilled={i === 0 ? countDraftBox : undefined}
           />
         ))}
       </ol>

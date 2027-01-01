@@ -13,6 +13,8 @@ import {
   type OnChangeFn,
 } from '@tanstack/react-table';
 import type { TeableRecord } from '../api/teable';
+import { useFrogOptions } from '../hooks/useFrogOptions';
+import { frogIdsByName, frogPath } from '../utils/frogIds';
 import OptionMenu, { type MenuOption } from './OptionMenu';
 import WeeklySetImage from './WeeklySetImage';
 import { fetchWeeklyCompletions, markWeeklyCompleted, clearWeeklyCompleted } from '../api/weeklyCompletions';
@@ -22,23 +24,23 @@ export interface WeeklyFields extends Record<string, unknown> {
   SetDate?: string;
   Stamp?: number;
   LevelReq?: number;
-  NameA?: string;
-  NameB?: string;
-  NameC?: string;
-  NameD?: string;
-  NameE?: string;
-  NameF?: string;
-  NameG?: string;
-  NameH?: string;
+  Name1?: string;
+  Name2?: string;
+  Name3?: string;
+  Name4?: string;
+  Name5?: string;
+  Name6?: string;
+  Name7?: string;
+  Name8?: string;
 }
 
 // The eight frog-slot field keys / column ids, kept together so both the table
 // and callers (e.g. breed filtering) reference one source of truth.
 export const WEEKLY_FROG_FIELDS = [
-  'NameA', 'NameB', 'NameC', 'NameD', 'NameE', 'NameF', 'NameG', 'NameH',
+  'Name1', 'Name2', 'Name3', 'Name4', 'Name5', 'Name6', 'Name7', 'Name8',
 ] as const;
 
-const FROG_COL_IDS = new Set(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']);
+const FROG_COL_IDS = new Set(['frog1', 'frog2', 'frog3', 'frog4', 'frog5', 'frog6', 'frog7', 'frog8']);
 
 // ── Reward header icons ─────────────────────────────────────────────────────
 // The "stamp" column shows a frog's reward, given as either potions or a
@@ -79,18 +81,29 @@ const col = createColumnHelper<TeableRecord<WeeklyFields>>();
 
 // Defined outside the component so the array reference is stable across renders
 const columns = [
-  col.accessor(r => r.fields.SetName ?? '', { id: 'name',  header: 'Name' }),
+  col.accessor(r => r.fields.SetName ?? '', {
+    id: 'name', header: 'Name',
+    // Opens the Weekly Sets page on this set alone. It searches for the date because
+    // some names are shared or also match other sets. A plain link, because that
+    // page only reads its search from the URL when it loads.
+    cell: ({ row, getValue }) => {
+      const date = row.original.fields.SetDate;
+      return date
+        ? <a href={`/weekly?q=${encodeURIComponent(date)}`} className="plain-link">{getValue()}</a>
+        : getValue();
+    },
+  }),
   col.accessor(r => r.fields.SetDate ?? '', { id: 'date',  header: 'Year-Set' }),
   col.accessor(r => r.fields.Stamp   ?? 0,  { id: 'stamp', header: () => <RewardHeader /> }),
   col.accessor(r => r.fields.LevelReq ?? '', { id: 'level', header: 'Min Lvl' }),
-  col.accessor(r => r.fields.NameA ?? '', { id: 'a', header: 'Frog A', enableSorting: false }),
-  col.accessor(r => r.fields.NameB ?? '', { id: 'b', header: 'Frog B', enableSorting: false }),
-  col.accessor(r => r.fields.NameC ?? '', { id: 'c', header: 'Frog C', enableSorting: false }),
-  col.accessor(r => r.fields.NameD ?? '', { id: 'd', header: 'Frog D', enableSorting: false }),
-  col.accessor(r => r.fields.NameE ?? '', { id: 'e', header: 'Frog E', enableSorting: false }),
-  col.accessor(r => r.fields.NameF ?? '', { id: 'f', header: 'Frog F', enableSorting: false }),
-  col.accessor(r => r.fields.NameG ?? '', { id: 'g', header: 'Frog G', enableSorting: false }),
-  col.accessor(r => r.fields.NameH ?? '', { id: 'h', header: 'Frog H', enableSorting: false }),
+  col.accessor(r => r.fields.Name1 ?? '', { id: 'frog1', header: 'Frog 1', enableSorting: false }),
+  col.accessor(r => r.fields.Name2 ?? '', { id: 'frog2', header: 'Frog 2', enableSorting: false }),
+  col.accessor(r => r.fields.Name3 ?? '', { id: 'frog3', header: 'Frog 3', enableSorting: false }),
+  col.accessor(r => r.fields.Name4 ?? '', { id: 'frog4', header: 'Frog 4', enableSorting: false }),
+  col.accessor(r => r.fields.Name5 ?? '', { id: 'frog5', header: 'Frog 5', enableSorting: false }),
+  col.accessor(r => r.fields.Name6 ?? '', { id: 'frog6', header: 'Frog 6', enableSorting: false }),
+  col.accessor(r => r.fields.Name7 ?? '', { id: 'frog7', header: 'Frog 7', enableSorting: false }),
+  col.accessor(r => r.fields.Name8 ?? '', { id: 'frog8', header: 'Frog 8', enableSorting: false }),
 ];
 
 // The set's picture, shown after its name when the page asks for it.
@@ -195,6 +208,14 @@ export default function WeeklyTable({
     return [completedColumn, ...shown];
   }, [showImages, auth.isAuthenticated, completedIds, toggleCompleted]);
 
+  // The sets name their frogs, while the frog pages go by Frog_ID. Names show
+  // unlinked until the lookup loads, or if they don't match a frog.
+  const { lookup } = useFrogOptions();
+  const frogIds = useMemo(() => {
+    if (!lookup) return null;
+    return frogIdsByName(new Set(data.flatMap(r => WEEKLY_FROG_FIELDS.flatMap(f => r.fields[f] || []))), lookup);
+  }, [data, lookup]);
+
   const visibleData = useMemo(() => {
     if (!auth.isAuthenticated || completionFilter === 'all') return data;
     const wantRedeemed = completionFilter === 'redeemed';
@@ -271,16 +292,18 @@ export default function WeeklyTable({
               rows.map(row => (
                 <tr key={row.id}>
                   {row.getVisibleCells().map(cell => {
-                    const match =
-                      highlightNames &&
-                      FROG_COL_IDS.has(cell.column.id) &&
-                      highlightNames.has(String(cell.getValue()));
+                    const frog = FROG_COL_IDS.has(cell.column.id) ? String(cell.getValue()) : null;
+                    const match = frog !== null && highlightNames?.has(frog);
+                    const id = frog && frogIds?.get(frog);
                     return (
                       <td
                         key={cell.id}
                         className={match ? 'weekly-frog-match' : cell.column.id === 'completed' ? 'weekly-complete-cell' : undefined}
                       >
-                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                        {/* A plain link, because the Frog page's pickers undo an in-app move to another frog. */}
+                        {id
+                          ? <a href={frogPath(id)} className="plain-link">{frog}</a>
+                          : flexRender(cell.column.columnDef.cell, cell.getContext())}
                       </td>
                     );
                   })}

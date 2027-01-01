@@ -377,7 +377,7 @@ export default function Breed() {
     if (!breed) return;
     const rows: (string | number | '')[][] = [
       ['Name', 'Year-Set', 'Stamp', 'Min Lvl',
-        ...WEEKLY_FROG_FIELDS.map((_, i) => `Frog ${String.fromCharCode(65 + i)}`)],
+        ...WEEKLY_FROG_FIELDS.map((_, i) => `Frog ${i + 1}`)],
     ];
     sets.forEach(set => {
       rows.push([

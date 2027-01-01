@@ -74,8 +74,8 @@ export const fetchTableMeta = getTableMeta;
 
 // Bump to discard every cached record set, for data changes the per-table
 // timestamps can miss — e.g. link titles in other tables after the Frog_ID
-// reorder (v2: Base:Sec:Breed).
-const CACHE_VERSION = 'v2';
+// reorder (v2: Base:Sec:Breed) or renamed fields (v3: weekly sets' Name1–Name8).
+const CACHE_VERSION = 'v3';
 
 export async function apiFetch<T extends Record<string, unknown>>(
   tableId: string,

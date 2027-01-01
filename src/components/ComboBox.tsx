@@ -17,6 +17,9 @@ interface ComboBoxProps {
   initialSelection?: ComboOption | null;
   /** When true, keep the given option order instead of sorting alphabetically */
   presorted?: boolean;
+  /** Counts boxes holding any text, even unpicked: +1 when this one gets some, -1
+   *  when it's emptied or removed. Must be a stable function. */
+  onFilled?: (change: 1 | -1) => void;
   /** Locks the input (e.g. until an earlier filter in a sequence is chosen) */
   disabled?: boolean;
   /** Shown inline to the left of the input, which shrinks to make room
@@ -33,6 +36,7 @@ export default function ComboBox({
   presorted = false,
   disabled = false,
   prefix,
+  onFilled,
 }: ComboBoxProps) {
   const inputId = useId();
   const [inputValue, setInputValue] = useState(initialSelection?.label ?? '');
@@ -51,6 +55,13 @@ export default function ComboBox({
     document.addEventListener('mousedown', onClickOutside);
     return () => document.removeEventListener('mousedown', onClickOutside);
   }, []);
+
+  const filled = inputValue !== '';
+  useEffect(() => {
+    if (!filled || !onFilled) return;
+    onFilled(1);
+    return () => onFilled(-1);
+  }, [filled, onFilled]);
 
   // Scroll active item into view when navigating with arrow keys.
   useEffect(() => {

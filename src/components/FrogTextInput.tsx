@@ -13,7 +13,7 @@ type Status = 'idle' | 'pending' | 'ok' | 'bad';
 // stored). A match selects the frog like completed dropdowns would; anything
 // else is marked with an X. Like ComboBox, it reads `sel` only on mount.
 export default function FrogTextInput({
-  label = 'Frog ID or Name', sel, onChange, lookup, disabled = false, required = false,
+  label = 'Frog ID or Name', sel, onChange, lookup, disabled = false, required = false, onFilled,
 }: {
   label?: string;
   sel: FrogSel;
@@ -21,6 +21,7 @@ export default function FrogTextInput({
   lookup: FrogIdLookup | null; // null until the part tables load
   disabled?: boolean;
   required?: boolean; // marks an emptied box with the X too
+  onFilled?: (change: 1 | -1) => void; // as in ComboBox
 }) {
   const inputId = useId();
   // A frog already selected (e.g. restored from the URL) shows by name, matched.
@@ -29,6 +30,13 @@ export default function FrogTextInput({
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   useEffect(() => () => clearTimeout(timer.current), []);
+
+  const filled = text !== '';
+  useEffect(() => {
+    if (!filled || !onFilled) return;
+    onFilled(1);
+    return () => onFilled(-1);
+  }, [filled, onFilled]);
 
   function handleInput(value: string) {
     setText(value);

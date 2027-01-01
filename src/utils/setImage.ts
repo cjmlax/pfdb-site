@@ -6,11 +6,16 @@ import { PIVOT_X, PIVOT_Y, ROW_STEP as STEP } from './frogArt';
 // 'app' has the look of the game's own set window.
 export type SetImageMode = 'light' | 'dark' | 'app';
 
-// The detailed image also shows the whole set's code and lists the frogs.
-export interface SetDetails {
-  frogs: { name: string; id: string }[]; // id is the Frog_ID, e.g. "18:11:0"
-  code:  string; // the whole set as the game writes it (see gameSetCode)
+// What's shown around the frogs; anything empty is left out.
+export interface SetText {
+  title:    string;
+  minLevel: string; // small, left of the title
+  code:     string; // the whole set's string
+  list:     { texts: string[]; strong?: boolean }[]; // the frog list's columns, each with a text per frog
 }
+
+// The downloaded file's name, apart from its extension.
+export interface SetFileName { title: string; suffix: string }
 
 // The site's own light and dark colors (index.css), and the game's, from a
 // screenshot (.set-stage.is-app in App.css shows the same ones).
@@ -31,7 +36,7 @@ const ROW_H = 186, EYE_LINE = 93;
 const OVERHANG = 34; // how far the end frogs' feet reach past their slots
 
 const PAD = 40;
-const TITLE_SIZE = 40, TITLE_H = 68;
+const TITLE_SIZE = 40, TITLE_H = 68, MIN_LEVEL_GAP = 28;
 const LIST_SIZE = 24, LINE_H = 38, LIST_GAP = 28, COL_GAP = 48;
 const CODE_GAP = 6; // between the separator and the set's code
 const FRAME = 16, RIM = 6, FRAME_RADIUS = 24; // app mode's border
@@ -50,8 +55,8 @@ function shades(from: string, to: string): number[][] {
 // A canvas sized for the set, and a function that draws the set on it from the
 // frogs' sprite canvases (a missing one leaves a gap). `flat` is
 // the RGB of every flat color in the background, the main one first.
-export function createSetCanvas({ count, title, mode, details, readBack = false }: {
-  count: number; title: string; mode: SetImageMode; details?: SetDetails;
+export function createSetCanvas({ count, text, mode, readBack = false }: {
+  count: number; text: SetText; mode: SetImageMode;
   readBack?: boolean; // the pixels will be read repeatedly
 }) {
   const canvas = document.createElement('canvas');
@@ -62,19 +67,24 @@ export function createSetCanvas({ count, title, mode, details, readBack = false 
   const listFont  = `400 ${LIST_SIZE}px ${FONT}`;
   const rowW = count * STEP + OVERHANG * 2;
   const numW  = 34;
-  const nameW = details ? Math.max(...details.frogs.map(f => width(f.name, listFont))) : 0;
-  const idW   = details ? Math.max(...details.frogs.map(f => width(f.id, listFont))) : 0;
-  const listW = details ? numW + nameW + COL_GAP + idW : 0;
-  const codeW = details ? width(details.code, listFont) : 0;
+  const { title, minLevel, code, list } = text;
+  const colW  = list.map(col => Math.max(...col.texts.map(t => width(t, listFont))));
+  const listW = list.length ? numW + colW.reduce((a, b) => a + b + COL_GAP) : 0;
+  const codeW = width(code, listFont);
+  const titleW = width(title, titleFont);
+  const minW   = minLevel ? width(minLevel, listFont) + (title ? MIN_LEVEL_GAP : 0) : 0;
+  const header = !!(title || minLevel);
 
   const app = mode === 'app';
   const pad = app ? FRAME + PAD : PAD;
   const titleY = app ? FRAME + (RIM + BAND_H) / 2 : PAD + TITLE_SIZE / 2;
-  const rowY = !title ? pad : app ? FRAME + BAND_H + BAND_GAP : PAD + TITLE_H;
+  const rowY = !header ? pad : app ? FRAME + BAND_H + BAND_GAP : PAD + TITLE_H;
 
-  const W = Math.ceil(Math.max(rowW, title ? width(title, titleFont) : 0, listW, codeW)) + pad * 2;
+  const W = Math.ceil(Math.max(rowW, minW + titleW, listW, codeW)) + pad * 2;
   const H = rowY + ROW_H + pad
-    + (details ? LIST_GAP * 2 + CODE_GAP + LINE_H * (details.frogs.length + 1) : 0);
+    + (code || list.length ? LIST_GAP : 0)
+    + (code ? CODE_GAP + LINE_H : 0)
+    + (list.length ? LIST_GAP + LINE_H * count : 0);
   canvas.width = W;
   canvas.height = H;
 
@@ -103,7 +113,7 @@ export function createSetCanvas({ count, title, mode, details, readBack = false 
       ctx.restore();
     };
     box(FRAME, rim);
-    box(FRAME + RIM, tan, !!title);
+    box(FRAME + RIM, tan, header);
   };
 
   const paint = (sprites: (HTMLCanvasElement | null)[]) => {
@@ -119,7 +129,14 @@ export function createSetCanvas({ count, title, mode, details, readBack = false 
       ctx.font = titleFont;
       ctx.fillStyle = c.title;
       ctx.textAlign = 'center';
-      ctx.fillText(title, W / 2, titleY);
+      // Centered, unless the level beside it needs the room.
+      ctx.fillText(title, Math.max(W / 2, pad + minW + titleW / 2), titleY);
+    }
+    if (minLevel) {
+      ctx.font = listFont;
+      ctx.fillStyle = app ? c.title : c.text;
+      ctx.textAlign = 'left';
+      ctx.fillText(minLevel, pad, titleY);
     }
 
     const firstX = W / 2 - ((count - 1) * STEP) / 2;
@@ -133,28 +150,32 @@ export function createSetCanvas({ count, title, mode, details, readBack = false 
     });
     y += ROW_H;
 
-    if (details) {
+    if (code || list.length) {
       y += LIST_GAP;
       ctx.fillStyle = c.border;
       ctx.fillRect(pad, y, W - pad * 2, 1);
+    }
+    ctx.font = listFont;
+    if (code) {
       y += CODE_GAP;
-
-      ctx.font = listFont;
       ctx.fillStyle = c.text;
       ctx.textAlign = 'center';
-      ctx.fillText(details.code, W / 2, y + LINE_H / 2);
-      y += LINE_H + LIST_GAP;
-
-      const left = (W - listW) / 2, nameX = left + numW, idX = nameX + nameW + COL_GAP;
-      const line = (n: number) => y + LINE_H * n + LINE_H / 2;
+      ctx.fillText(code, W / 2, y + LINE_H / 2);
+      y += LINE_H;
+    }
+    if (list.length) {
+      y += LIST_GAP;
+      const column = (texts: string[], x: number, color: string) => {
+        ctx.fillStyle = color;
+        texts.forEach((t, i) => ctx.fillText(t, x, y + LINE_H * i + LINE_H / 2));
+      };
+      let x = (W - listW) / 2;
       ctx.textAlign = 'left';
-      details.frogs.forEach((f, i) => {
-        ctx.fillStyle = c.text;
-        ctx.fillText(`${i + 1}.`, left, line(i));
-        ctx.fillStyle = c.heading;
-        ctx.fillText(f.name, nameX, line(i));
-        ctx.fillStyle = c.text;
-        ctx.fillText(f.id, idX, line(i));
+      column(list[0].texts.map((_, i) => `${i + 1}.`), x, c.text);
+      x += numW;
+      list.forEach((col, k) => {
+        column(col.texts, x, col.strong ? c.heading : c.text);
+        x += colW[k] + COL_GAP;
       });
     }
   };
@@ -162,31 +183,31 @@ export function createSetCanvas({ count, title, mode, details, readBack = false 
   return { canvas, ctx, flat, paint };
 }
 
-export function saveSetFile(blob: Blob, title: string, suffix: string): void {
+export function saveSetFile(blob: Blob, { title, suffix }: SetFileName, extension: string): void {
   // Characters Windows, macOS or Linux don't allow in file names.
   const base = title.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').replace(/^[ .]+|[ .]+$/g, '') || 'Frog Set';
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `${base}${suffix}`;
+  a.download = `${base}${suffix}${extension}`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export async function downloadSetImage({ slots, title, mode, details }: {
+export async function downloadSetImage({ slots, text, mode, fileName }: {
   slots: HTMLElement[]; // the on-page .frog-row-slot elements, in order
-  title: string;
+  text:  SetText;
   mode:  SetImageMode;
-  details?: SetDetails;
+  fileName: SetFileName;
 }): Promise<void> {
   // Copying the canvases on the page saves exactly what's showing, including an
   // animated frog's current frame.
   const sprites = slots.map(s => s.querySelector('canvas'));
   if (sprites.some(c => c && !c.dataset.drawn)) throw new Error('The frogs are still loading. Try again in a moment.');
 
-  const { canvas, paint } = createSetCanvas({ count: slots.length, title, mode, details });
+  const { canvas, paint } = createSetCanvas({ count: slots.length, text, mode });
   paint(sprites);
   const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'));
   if (!blob) throw new Error('Your browser could not create the image.');
-  saveSetFile(blob, title, details ? ' (detailed).png' : '.png');
+  saveSetFile(blob, fileName, '.png');
 }

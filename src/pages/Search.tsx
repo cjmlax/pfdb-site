@@ -17,7 +17,7 @@ import { breedOptionsFrom, breedLevel } from '../utils/breeds';
 import { useBreedSort } from '../hooks/useBreedSort';
 import { useColorSort } from '../hooks/useColorSort';
 import { colorOptionsFrom } from '../utils/colors';
-import { MAX_PLANNER_FROGS, frogIdsParam, frogSearch, parseFrogId } from '../utils/frogIds';
+import { MAX_PLANNER_FROGS, MAX_SET_FROGS, frogIdsParam, frogSearch, parseFrogId } from '../utils/frogIds';
 
 interface BreedFields  extends Record<string, unknown> { Breed?:      string }
 interface BaseFields   extends Record<string, unknown> { BaseColors?: string }
@@ -77,6 +77,20 @@ function IconHearts() {
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
       <path d="M9 20.5S2 16.2 2 10.8A3.8 3.8 0 0 1 9 8.7a3.8 3.8 0 0 1 7 2.1c0 5.4-7 9.7-7 9.7Z"/>
       <path d="M16.6 15.6c2.6-2 5.4-4.9 5.4-8.2a3.4 3.4 0 0 0-6.2-1.9 3.4 3.4 0 0 0-3.3-1.4"/>
+    </svg>
+  );
+}
+
+// A row of frogs in a frame, like a set's picture — the Set Builder.
+function IconSet() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
+      <rect x="2" y="5" width="20" height="14" rx="2.5"/>
+      <g fill="currentColor" stroke="none">
+        <circle cx="7" cy="12" r="1.9"/>
+        <circle cx="12" cy="12" r="1.9"/>
+        <circle cx="17" cy="12" r="1.9"/>
+      </g>
     </svg>
   );
 }
@@ -356,6 +370,15 @@ export default function Search() {
                 disabledLabel="Pin exactly 2 frogs to open them in Breeding Pairs"
               >
                 <IconHearts />
+              </ComparisonLink>
+              {/* In the order shown, since a set's order matters. */}
+              <ComparisonLink
+                to={`/builder?frogs=${frogIdsParam(pinnedTable.getRowModel().rows.map(r => r.original.fields.Frog_ID))}`}
+                enabled={pinned.length <= MAX_SET_FROGS}
+                label="Open these frogs in the Set Builder"
+                disabledLabel={`The Set Builder holds up to ${MAX_SET_FROGS} frogs`}
+              >
+                <IconSet />
               </ComparisonLink>
             </div>
             <button className="csv-btn" onClick={() => setPinned([])}>Clear all</button>

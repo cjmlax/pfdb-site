@@ -16,17 +16,17 @@ interface WeeklyFields extends Record<string, unknown> {
   SetDate?:  string;
   Stamp?:    number;
   LevelReq?: number;
-  NameA?:    string;
-  NameB?:    string;
-  NameC?:    string;
-  NameD?:    string;
-  NameE?:    string;
-  NameF?:    string;
-  NameG?:    string;
-  NameH?:    string;
+  Name1?:    string;
+  Name2?:    string;
+  Name3?:    string;
+  Name4?:    string;
+  Name5?:    string;
+  Name6?:    string;
+  Name7?:    string;
+  Name8?:    string;
 }
 
-const FROG_SLOTS = ['NameA', 'NameB', 'NameC', 'NameD', 'NameE', 'NameF', 'NameG', 'NameH'] as const;
+const FROG_SLOTS = ['Name1', 'Name2', 'Name3', 'Name4', 'Name5', 'Name6', 'Name7', 'Name8'] as const;
 
 // New sets release at 2pm Eastern Time on Monday. The "current week" is anchored
 // to that cutoff: before 2pm ET on Monday we still report the previous week's
@@ -271,7 +271,8 @@ function WeeklySetCard() {
   const thisWeek: TeableRecord<WeeklyFields> | null =
     records?.find(r => r.fields.SetDate === currentWeek) ?? null;
   const frogNames = FROG_SLOTS.flatMap(slot => thisWeek?.fields[slot] || []);
-  const setPath = `/weekly?q=${encodeURIComponent(thisWeek?.fields.SetName ?? '')}`;
+  // By date, as in the weekly table: some names also match other sets.
+  const setPath = `/weekly?q=${encodeURIComponent(thisWeek?.fields.SetDate ?? '')}`;
 
   return (
     <div className="frog-card">

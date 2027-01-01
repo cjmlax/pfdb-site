@@ -1,7 +1,7 @@
 import { GIFEncoder, applyPalette, quantize } from 'gifenc';
 import { LOOP_FRAME_MS, setLoopSeconds, type FrogLook } from './frogArt';
 import { createFrogRenderer } from './frogRenderer';
-import { createSetCanvas, saveSetFile, type SetDetails, type SetImageMode } from './setImage';
+import { createSetCanvas, saveSetFile, type SetFileName, type SetImageMode, type SetText } from './setImage';
 
 // Draws a Set Builder set with animated frogs to a looping GIF and downloads it.
 
@@ -33,12 +33,11 @@ function nextTask(): Promise<void> {
   });
 }
 
-export async function downloadSetGif({ looks, title, mode, details, onProgress }: {
+export async function downloadSetGif({ looks, text, mode, fileName }: {
   looks: (FrogLook | null)[]; // in order; null leaves a gap, as on the page
-  title: string;
+  text:  SetText;
   mode:  SetImageMode;
-  details?: SetDetails;
-  onProgress: (fraction: number) => void;
+  fileName: SetFileName;
 }): Promise<void> {
   const seconds = setLoopSeconds(looks);
   if (!seconds) throw new Error('This set has no animated frogs.');
@@ -49,7 +48,7 @@ export async function downloadSetGif({ looks, title, mode, details, onProgress }
     return { canvas, renderer: await createFrogRenderer(canvas, look, { loop: true }) };
   }));
   const sprites = frogs.map(f => f?.canvas ?? null);
-  const { canvas, ctx, flat, paint } = createSetCanvas({ count: looks.length, title, mode, details, readBack: true });
+  const { canvas, ctx, flat, paint } = createSetCanvas({ count: looks.length, text, mode, readBack: true });
   const { width, height } = canvas;
 
   const gif = GIFEncoder();
@@ -90,10 +89,9 @@ export async function downloadSetGif({ looks, title, mode, details, onProgress }
       });
     }
 
-    onProgress((n + 1) / frames);
     await nextTask();
   }
 
   gif.finish();
-  saveSetFile(new Blob([gif.bytes()], { type: 'image/gif' }), title, details ? ' (detailed).gif' : '.gif');
+  saveSetFile(new Blob([gif.bytes()], { type: 'image/gif' }), fileName, '.gif');
 }

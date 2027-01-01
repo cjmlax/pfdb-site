@@ -500,6 +500,22 @@ a.plain-link:hover {
   scroll-margin-top: 68px;
 }
 
+/* Only focused by following a link to it, which the highlight already shows */
+.faq-item:focus { outline: none; }
+
+/* The question a link's #id points to, marked briefly */
+.faq-highlight {
+  animation: faq-highlight 2.5s ease-out;
+}
+
+@keyframes faq-highlight {
+  0%, 50% {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 12%, var(--bg));
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent);
+  }
+}
+
 .faq-question {
   display: flex;
   align-items: center;
@@ -531,6 +547,7 @@ a.plain-link:hover {
 }
 
 .faq-answer {
+  overflow-wrap: anywhere; /* long frog strings on phones */
   padding: 4px 18px;
   font-size: 14px;
   line-height: 1.6;
@@ -1020,7 +1037,7 @@ a.plain-link:hover {
    Colors match the downloads (setImage.ts). */
 .set-stage {
   position: relative;
-  padding: 48px 20px 24px;
+  padding: 24px 20px; /* the row fills its height, so this is the gap above and below the frogs */
   border: 1px solid var(--border);
   border-radius: 6px;
 }
@@ -1032,7 +1049,7 @@ a.plain-link:hover {
    at the top and in shadow at the bottom, then the tan. The padding gives up what
    the thicker border takes, so the stage stays the same size. */
 .set-stage.is-app {
-  padding: 39px 11px 15px;
+  padding: 15px 11px;
   border: 10px solid #74371a;
   border-radius: 24px;
   background: linear-gradient(#e2c189, #471a08) padding-box;
@@ -1049,10 +1066,11 @@ a.plain-link:hover {
 
 .set-stage.is-app > .frog-row-box { position: relative; } /* above the tan */
 
+/* In the corner the first frog leaves free: it faces up, so it sits lower. */
 .set-stage > .option-menu {
   position: absolute;
-  top: 8px;
-  left: 8px;
+  top: 2px;
+  left: 2px;
   z-index: 20;
   margin: 0;
 }
@@ -1087,6 +1105,70 @@ a.plain-link:hover {
   flex-wrap: wrap;
   gap: 10px;
   margin-top: 14px;
+}
+
+/* As tall as the buttons beside it */
+.set-toolbar > .option-menu {
+  display: flex;
+  margin-bottom: 0;
+}
+
+/* At the row's end: wide enough for its menu, which then can't overhang. */
+.set-toolbar > .option-menu:last-child { min-width: 130px; }
+.set-toolbar > .option-menu > .option-menu-btn { flex: 1; }
+
+/* Both of a button's texts in one place, so it keeps its width and the menu
+   doesn't move when they swap. */
+.set-menu-text {
+  display: inline-grid;
+  white-space: nowrap;
+}
+
+.set-menu-text > span { grid-area: 1 / 1; }
+
+/* Customize download dialog */
+.verify-modal.set-download-modal { width: min(400px, 100%); }
+
+.set-download-modal form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.set-download-field {
+  display: grid;
+  grid-template-columns: 90px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+
+.set-download-field select {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  cursor: pointer;
+}
+
+.set-download-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  color: var(--text-h);
+  cursor: pointer;
+}
+
+.set-download-check.is-disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.set-download-columns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin-left: 22px;
 }
 
 .search-input.set-title {
@@ -1234,11 +1316,11 @@ a.plain-link:hover {
 /* Small screens: label, level and buttons on one line, the boxes stacked below */
 @media (max-width: 768px) {
   .set-stage {
-    padding: 44px 10px 16px;
+    padding: 30px 10px; /* room for the menu above the first frog */
   }
 
   .set-stage.is-app {
-    padding: 35px 1px 7px;
+    padding: 21px 1px;
   }
 
   .set-rows {
@@ -4092,8 +4174,13 @@ a.csv-btn {
   transition: background 0.15s, border-color 0.15s, color 0.15s;
 }
 
-.option-menu-btn:hover {
+.option-menu-btn:hover:not(:disabled) {
   background: var(--accent-bg);
+}
+
+.option-menu-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 .option-menu-btn.active {
@@ -4133,10 +4220,15 @@ a.csv-btn {
   cursor: pointer;
 }
 
-.option-menu-panel > button:hover,
+.option-menu-panel > button:hover:not(:disabled),
 .option-menu-panel > button:focus-visible {
   background: var(--code-bg);
   color: var(--text-h);
+}
+
+.option-menu-panel > button:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 /* The filter in use. */

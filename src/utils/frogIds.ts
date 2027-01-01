@@ -15,6 +15,9 @@ export const EMPTY_FROG: FrogSel = { base: null, sec: null, breed: null };
 // The Habitat Planner's cap, matching the 8 frogs a habitat holds in-game.
 export const MAX_PLANNER_FROGS = 8;
 
+// The Set Builder's cap, the most frogs a set can have.
+export const MAX_SET_FROGS = 8;
+
 export function isComplete(s: FrogSel): s is CompleteFrogSel {
   return !!(s.base && s.sec && s.breed);
 }
@@ -155,4 +158,26 @@ export function matchFrogText(text: string, lk: FrogIdLookup): CompleteFrogSel |
     }
   }
   return null;
+}
+
+// Full names → Frog_IDs, for many names at once: one walk of the combinations
+// rather than one per name. Keys are the names as given; unknown names are left out.
+export function frogIdsByName(names: Iterable<string>, lk: FrogIdLookup): Map<string, string> {
+  const clean = (name: string) => name.trim().toLowerCase();
+  const wanted = new Map<string, string | null>();
+  for (const name of names) wanted.set(clean(name), null);
+  for (const [b, base] of lk.base.byCode) {
+    for (const [s, sec] of lk.sec.byCode) {
+      for (const [r, breed] of lk.breed.byCode) {
+        const key = frogName({ base, sec, breed }).toLowerCase();
+        if (wanted.has(key)) wanted.set(key, `${b}:${s}:${r}`);
+      }
+    }
+  }
+  const ids = new Map<string, string>();
+  for (const name of names) {
+    const id = wanted.get(clean(name));
+    if (id) ids.set(name, id);
+  }
+  return ids;
 }
