@@ -6,6 +6,7 @@ import FrogSprite from '../components/FrogSprite';
 import { fetchTable, fetchMutations, fetchFrogStats, type TeableRecord } from '../api/teable';
 import { formatNum } from '../utils/format';
 import { frogPath } from '../utils/frogIds';
+import WeeklySetSprites from '../components/WeeklySetSprites';
 import UpdateFeed from '../components/UpdateFeed';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -210,20 +211,28 @@ function LinksCard() {
 // ── Cards ─────────────────────────────────────────────────────────────────────
 
 function DailyFrogCard() {
-  const { name, level, value, speed, stamina, baseId, secId, breedId, isLoading } = useDailyFrog();
+  const { name, frogId, level, value, speed, stamina, baseId, secId, breedId, isLoading } = useDailyFrog();
+  const sprite = (
+    <FrogSprite
+      className="daily-frog-sprite"
+      baseId={baseId}
+      secId={secId}
+      breedId={breedId}
+      title={name ?? undefined}
+    />
+  );
 
   return (
     <div className="frog-card">
       <span className="daily-frog-panel-label">PFDB Frog of the Day</span>
-      <FrogSprite
-        className="daily-frog-sprite"
-        baseId={baseId}
-        secId={secId}
-        breedId={breedId}
-        title={name ?? undefined}
-      />
+      {/* Out of the tab order: the name below is the same link. */}
+      {frogId
+        ? <Link to={frogPath(frogId)} className="daily-frog-sprite-link" tabIndex={-1}>{sprite}</Link>
+        : sprite}
       <p className="daily-frog-panel-name">
-        {isLoading ? 'Loading…' : (name ?? '—')}
+        {isLoading ? 'Loading…' : frogId ? (
+          <Link to={frogPath(frogId)} className="plain-link">{name}</Link>
+        ) : (name ?? '—')}
       </p>
       {!isLoading && (
         <div className="daily-frog-stats daily-frog-stats--2col">
@@ -261,6 +270,8 @@ function WeeklySetCard() {
 
   const thisWeek: TeableRecord<WeeklyFields> | null =
     records?.find(r => r.fields.SetDate === currentWeek) ?? null;
+  const frogNames = FROG_SLOTS.flatMap(slot => thisWeek?.fields[slot] || []);
+  const setPath = `/weekly?q=${encodeURIComponent(thisWeek?.fields.SetName ?? '')}`;
 
   return (
     <div className="frog-card">
@@ -272,13 +283,11 @@ function WeeklySetCard() {
       ) : thisWeek ? (
         <>
           <p className="daily-frog-panel-name">
-            <Link
-              to={`/weekly?q=${encodeURIComponent(thisWeek.fields.SetName ?? '')}`}
-              className="plain-link"
-            >
+            <Link to={setPath} className="plain-link">
               {thisWeek.fields.SetName ?? '—'}
             </Link>
           </p>
+          {frogNames.length > 0 && <WeeklySetSprites names={frogNames} to={setPath} />}
           <div className="daily-frog-stats">
 
             <div className="daily-frog-stat">
@@ -292,7 +301,7 @@ function WeeklySetCard() {
               <div className="daily-frog-stat">
               <span className="daily-frog-stat-label">Count</span>
               <span className="daily-frog-stat-value">
-                {FROG_SLOTS.filter(slot => thisWeek.fields[slot]).length}
+                {frogNames.length}
               </span>
             </div>
           </div>

@@ -107,6 +107,63 @@ a.plain-link:hover {
   text-align: right;
 }
 
+/* A set drawn as a row of frogs, alternately facing up and down. --u is one
+   sprite pixel, sized so a full set of 8 fits the box (up to --u-max); smaller
+   sets keep that size and stay centered. Neighbors sit 108 sprite px apart (as
+   in-game), and the 224×184 canvases overlap to get there. setImage.ts draws
+   downloads with the same numbers. */
+.frog-row-box {
+  container-type: inline-size;
+}
+
+.frog-row {
+  --u: min(var(--u-max, 1px), 100cqw / 930);
+  display: flex;
+  width: fit-content; /* only the frogs are clickable, not the space beside them */
+  margin: 0 auto;
+  height: calc(186 * var(--u));
+}
+
+.frog-row-slot {
+  flex: none;
+  width: calc(108 * var(--u));
+}
+
+/* Even frogs turn around a point level with the eyes, 62px down the canvas; the
+   top margin leaves room for their bodies above it. */
+.frog-row-slot > canvas {
+  width: calc(224 * var(--u));
+  max-width: none;
+  height: auto;
+  margin: calc(31 * var(--u)) 0 0 calc(-58 * var(--u));
+  transform-origin: 50% calc(62 * var(--u));
+}
+
+.frog-row-slot:nth-child(even) > canvas {
+  transform: rotate(180deg);
+}
+
+.weekly-sprites {
+  --u-max: 0.45px;
+  margin: 0 -12px 6px; /* use some of the card's side padding */
+}
+
+/* Set pictures on the Weekly Sets page: a fixed box wide enough for 8 frogs. The
+   negative margins trim the images' empty space above and below the frogs. */
+.weekly-set-image {
+  --u-max: 0.2px; /* matches the stored images' size, for sets drawn live */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 196px;
+  height: 49px;
+  margin: -6px 0;
+}
+
+.weekly-set-image > img {
+  max-width: none;
+}
+
 /* Slim toggle button flush to the card bottom */
 .weekly-expand-btn {
   display: flex;
@@ -636,6 +693,16 @@ a.plain-link:hover {
   height: auto;
 }
 
+.daily-frog-sprite-link {
+  display: flex;
+  align-self: center;
+}
+
+/* No sprite for this breed: don't leave a gap */
+.daily-frog-sprite-link:empty {
+  display: none;
+}
+
 .daily-frog-panel-name {
   font-size: 16px;
   font-weight: 500;
@@ -945,6 +1012,188 @@ a.plain-link:hover {
   margin: 0;
   font-size: 14px;
   color: var(--cell-min-text);
+}
+
+/* ─── Set Builder page ────────────────────────────────────────────────────── */
+
+/* The stage has its own light/dark switch, separate from the page's theme.
+   Colors match the downloads (setImage.ts). */
+.set-stage {
+  position: relative;
+  padding: 48px 20px 24px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.set-stage.is-light { background: #fff;    color: #6b6375; }
+.set-stage.is-dark  { background: #16171d; color: #9ca3af; }
+
+.set-stage-mode {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 1;
+  display: flex;
+  padding: 6px;
+  background: none;
+  border: none;
+  border-radius: 4px;
+  color: inherit;
+  cursor: pointer;
+}
+
+.set-stage-mode:hover {
+  background: var(--accent-bg);
+}
+
+.set-stage-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 44px;
+  text-align: center;
+  font-size: 16px;
+}
+
+.set-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.search-input.set-title {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.set-notice {
+  margin-top: 8px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.set-notice:empty {
+  display: none;
+}
+
+.set-min-level {
+  margin: 12px 0;
+  font-size: 15px;
+  font-style: italic;
+}
+
+.set-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0 0 24px;
+  list-style: none;
+}
+
+.set-row {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) 72px auto;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+}
+
+.set-row-inputs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) 16px;
+  align-items: center;
+  gap: 10px;
+}
+
+.set-row-inputs > .frog-text-field {
+  grid-column: 1 / -1;
+}
+
+/* The row label and placeholders stand in for each box's label */
+.set-row .combobox-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.set-row .search-input:disabled {
+  opacity: 0.45;
+}
+
+.set-row-mark {
+  display: flex;
+  cursor: help;
+}
+
+.set-row-mark.is-ok  { color: var(--accent); }
+.set-row-mark.is-bad { color: var(--cell-min-text); }
+
+.set-row-level {
+  font-style: italic;
+  white-space: nowrap;
+}
+
+.set-row-actions {
+  display: flex;
+  gap: 2px;
+}
+
+.set-row-actions button {
+  display: flex;
+  padding: 6px;
+  background: none;
+  border: none;
+  border-radius: 4px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.set-row-actions button:hover:not(:disabled) {
+  background: var(--accent-bg);
+  color: var(--text-h);
+}
+
+.set-row-actions .is-remove:hover:not(:disabled) {
+  color: var(--cell-min-text);
+}
+
+.set-row-actions button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+/* Small screens: label, level and buttons on one line, the boxes stacked below */
+@media (max-width: 768px) {
+  .set-stage {
+    padding: 44px 10px 16px;
+  }
+
+  .set-rows {
+    gap: 16px;
+  }
+
+  .set-row {
+    grid-template-columns: 1fr auto auto;
+    gap: 6px 12px;
+  }
+
+  .set-row-inputs {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    grid-template-columns: minmax(0, 1fr) 16px;
+    gap: 6px 10px;
+  }
+
+  .set-row-inputs > .combobox-field { grid-column: 1; }
+  .set-row-inputs > .frog-text-field { grid-column: 1 / -1; }
+  .set-row-status { grid-column: 2; grid-row: 1 / span 3; }
 }
 
 /* Square-ish board: lines are an SVG stretched over it, frogs and marks are

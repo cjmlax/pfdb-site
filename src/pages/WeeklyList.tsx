@@ -52,6 +52,7 @@ export default function WeeklyList() {
         onSortingChange={setSorting}
         globalFilter={globalFilter}
         onGlobalFilterChange={setGlobalFilter}
+        showImages
       />
     </div>
   );

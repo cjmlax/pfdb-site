@@ -26,6 +26,7 @@ export function useDailyFrog() {
   return {
     name:      data?.name ?? null,
     level:     data?.level ?? null,
+    frogId:    data?.frog?.frogId ?? null,
     value:     data?.frog?.value ?? null,
     speed:     data?.frog?.speed ?? null,
     stamina:   data?.frog?.stamina ?? null,

@@ -13,6 +13,7 @@ import {
   type OnChangeFn,
 } from '@tanstack/react-table';
 import type { TeableRecord } from '../api/teable';
+import WeeklySetImage from './WeeklySetImage';
 import { fetchWeeklyCompletions, markWeeklyCompleted, clearWeeklyCompleted } from '../api/weeklyCompletions';
 
 export interface WeeklyFields extends Record<string, unknown> {
@@ -91,6 +92,19 @@ const columns = [
   col.accessor(r => r.fields.NameH ?? '', { id: 'h', header: 'Frog H', enableSorting: false }),
 ];
 
+// The set's picture, shown after its name when the page asks for it.
+const imageColumn = col.display({
+  id: 'image',
+  header: 'Set',
+  cell: ({ row }) => (
+    <WeeklySetImage
+      setId={row.original.id}
+      names={WEEKLY_FROG_FIELDS.flatMap(f => row.original.fields[f] || [])}
+    />
+  ),
+});
+const columnsWithImage = [columns[0], imageColumn, ...columns.slice(1)];
+
 interface WeeklyTableProps {
   data: TeableRecord<WeeklyFields>[];
   sorting: SortingState;
@@ -101,6 +115,8 @@ interface WeeklyTableProps {
   paginate?: boolean;
   // Frog fullnames to highlight in the frog-slot cells (e.g. the focused breed).
   highlightNames?: Set<string>;
+  // Adds a column with each set's picture.
+  showImages?: boolean;
   // Shown after the page indicator, e.g. "sets".
   countLabel?: string;
 }
@@ -116,6 +132,7 @@ export default function WeeklyTable({
   pageSize = 25,
   paginate = true,
   highlightNames,
+  showImages = false,
   countLabel = 'sets',
 }: WeeklyTableProps) {
   const auth = useAuth();
@@ -150,7 +167,8 @@ export default function WeeklyTable({
   // Prepend a "completed" checkbox column only when signed in; omitted (not just
   // visually hidden) for anonymous visitors since it can't do anything for them.
   const tableColumns = useMemo(() => {
-    if (!auth.isAuthenticated) return columns;
+    const shown = showImages ? columnsWithImage : columns;
+    if (!auth.isAuthenticated) return shown;
     const completedColumn = col.accessor(r => (completedIds.has(r.id) ? 1 : 0), {
       id: 'completed',
       header: () => <span title="Redeemed">✓</span>,
@@ -167,8 +185,8 @@ export default function WeeklyTable({
         );
       },
     });
-    return [completedColumn, ...columns];
-  }, [auth.isAuthenticated, completedIds, toggleCompleted]);
+    return [completedColumn, ...shown];
+  }, [showImages, auth.isAuthenticated, completedIds, toggleCompleted]);
 
   const visibleData = useMemo(() => {
     if (!auth.isAuthenticated || completionFilter === 'all') return data;

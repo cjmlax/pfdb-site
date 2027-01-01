@@ -7,6 +7,7 @@ import WeeklyList from './pages/WeeklyList';
 import Breed from './pages/Breed';
 import BreedingPairs from './pages/BreedingPairs';
 import HabitatPlanner from './pages/HabitatPlanner';
+import SetBuilder from './pages/SetBuilder';
 import PairTree from './pages/PairTree';
 import ColorWheels from './pages/ColorWheels';
 import SubmitCombo from './pages/SubmitCombo';
@@ -43,6 +44,7 @@ const router = createBrowserRouter([
       { path: 'breed', element: <Breed /> },
       { path: 'pairs', element: <BreedingPairs /> },
       { path: 'planner', element: <HabitatPlanner /> },
+      { path: 'builder', element: <SetBuilder /> },
       { path: 'tree', element: <PairTree /> },
       { path: 'wheel', element: <ColorWheels /> },
       { path: 'submit/mutations', element: <SubmitCombo /> },
