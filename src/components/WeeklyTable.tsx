@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useAuth } from 'react-oidc-context';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
@@ -13,6 +13,7 @@ import {
   type OnChangeFn,
 } from '@tanstack/react-table';
 import type { TeableRecord } from '../api/teable';
+import OptionMenu, { type MenuOption } from './OptionMenu';
 import WeeklySetImage from './WeeklySetImage';
 import { fetchWeeklyCompletions, markWeeklyCompleted, clearWeeklyCompleted } from '../api/weeklyCompletions';
 
@@ -105,7 +106,19 @@ const imageColumn = col.display({
 });
 const columnsWithImage = [columns[0], imageColumn, ...columns.slice(1)];
 
+type CompletionFilter = 'all' | 'redeemed' | 'unredeemed';
+const COMPLETION_FILTERS: MenuOption<CompletionFilter>[] = [
+  { value: 'all',        label: 'All Sets' },
+  { value: 'redeemed',   label: 'Redeemed Only' },
+  { value: 'unredeemed', label: 'Unredeemed Only' },
+];
+
 interface WeeklyTableProps {
+  // A heading above the table, followed by the number of sets showing.
+  title?: ReactNode;
+  // Sits at the far end of the heading's row, e.g. an export button. It's given the
+  // sets that pass the filters, in the table's order.
+  titleAction?: (showing: TeableRecord<WeeklyFields>[]) => ReactNode;
   data: TeableRecord<WeeklyFields>[];
   sorting: SortingState;
   onSortingChange: OnChangeFn<SortingState>;
@@ -124,6 +137,8 @@ interface WeeklyTableProps {
 // Shared weekly-sets table — column layout and rendering live here so the
 // Weekly Sets page and the Breed page box stay in sync.
 export default function WeeklyTable({
+  title,
+  titleAction,
   data,
   sorting,
   onSortingChange,
@@ -154,14 +169,6 @@ export default function WeeklyTable({
     onSuccess: updated => queryClient.setQueryData(['weekly-completions'], updated),
   });
 
-  // Cycles Show All → Redeemed Only → Unredeemed Only for a claimed weekly set.
-  const completionFilters = ['all', 'redeemed', 'unredeemed'] as const;
-  type CompletionFilter = (typeof completionFilters)[number];
-  const completionFilterLabels: Record<CompletionFilter, string> = {
-    all: 'All Sets',
-    redeemed: 'Redeemed Only',
-    unredeemed: 'Unredeemed Only',
-  };
   const [completionFilter, setCompletionFilter] = useState<CompletionFilter>('all');
 
   // Prepend a "completed" checkbox column only when signed in; omitted (not just
@@ -215,21 +222,22 @@ export default function WeeklyTable({
   const rows = table.getRowModel().rows;
   const leafColumns = table.getAllLeafColumns();
 
+  // Goes by the unfiltered sets, so a filter that matches nothing can be undone.
+  const filterMenu = auth.isAuthenticated && data.length > 0 && (
+    <OptionMenu label="Filter weekly sets" options={COMPLETION_FILTERS} value={completionFilter} onChange={setCompletionFilter} />
+  );
+
   return (
     <>
-      {auth.isAuthenticated && (
-        <button
-          type="button"
-          className={`weekly-hide-completed-btn${completionFilter === 'all' ? '' : ' active'}`}
-          onClick={() =>
-            setCompletionFilter(
-              completionFilters[(completionFilters.indexOf(completionFilter) + 1) % completionFilters.length]
-            )
-          }
-        >
-          {completionFilterLabels[completionFilter]}
-        </button>
-      )}
+      {title ? (
+        <div className="breed-weekly-head">
+          <h2 className="breed-weekly-title">
+            {title} <span className="breed-weekly-count">({filteredCount})</span>
+          </h2>
+          {filterMenu}
+          {titleAction?.(table.getPrePaginationRowModel().rows.map(r => r.original))}
+        </div>
+      ) : filterMenu}
       <div className="table-wrapper">
         <table>
           <thead>

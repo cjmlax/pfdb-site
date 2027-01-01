@@ -1,7 +1,8 @@
 import { get, set } from 'idb-keyval';
 import { API_BASE } from './base';
 
-const BASE_API = 'https://teable.pfdatabase.com/api';
+// The dev server forwards /teable-api with a token of its own (vite.config.ts).
+const BASE_API = import.meta.env.DEV ? '/teable-api' : 'https://teable.pfdatabase.com/api';
 const BASE_URL = `${BASE_API}/table`;
 const BASE_ID  = 'bseylZk8mJzj9xeoAHy';
 
@@ -23,9 +24,20 @@ export const TABLES = {
   mutations: { id: 'tblZtnFsFF8dHF5pS5C', take: 1000 },
   levels: { id: 'tblD0zbgzX4vYjMPws2', take: 50  },
   changelog: { id: 'tblr5QaxStssOMP7jpR', take: 200 },
+  awards: { id: 'tblsUcwxJQx0CEULbQH', take: 200 },
 } as const;
 
 export type TableKey = keyof typeof TABLES;
+
+// A record of the awards table. awardFrogs links to the frogs table, whose
+// titles are Frog_IDs; awards that need no specific frog leave it out.
+export interface AwardFields extends Record<string, unknown> {
+  awardNumber?:      number;
+  awardName?:        string;
+  awardDescription?: string;
+  awardXP?:          number;
+  awardFrogs?:       { id: string; title?: string }[];
+}
 
 // ── Table metadata cache ───────────────────────────────────────────────────
 // One GET /api/base/{id}/table call returns lastModifiedTime for all tables.

@@ -11,6 +11,7 @@ import { fetchMe } from '../api/profile';
 import { adminListUsers } from '../api/adminBadges';
 import AuthedImage from '../components/AuthedImage';
 import CropDialog from '../components/CropDialog';
+import OptionMenu from '../components/OptionMenu';
 import { useComboEditor } from '../hooks/useComboEditor';
 
 export default function AdminSubmissions() {
@@ -74,6 +75,7 @@ export default function AdminSubmissions() {
   const showRegular = typeFilter === 'all' || typeFilter !== FRIEND_CODE_TYPE;
   const showFriendCode = typeFilter === 'all' || typeFilter === FRIEND_CODE_TYPE;
   const filteredRows = typeFilter === 'all' ? rows : rows.filter(sub => sub.type === typeFilter);
+  const visibleCount = (showRegular ? filteredRows.length : 0) + (showFriendCode ? flairRows.length : 0);
   const cards = groupByBatch(filteredRows);
   const allEmpty = !isLoading && totalCount === 0;
 
@@ -81,17 +83,19 @@ export default function AdminSubmissions() {
     <div>
       <div className="table-toolbar">
         <h1>
-          Pending Submissions <span className="breed-weekly-count">({totalCount})</span>
+          Pending Submissions <span className="breed-weekly-count">({visibleCount})</span>
         </h1>
-        <select
-          className="search-input"
-          value={typeFilter}
-          onChange={e => setTypeFilter(e.target.value)}
-        >
-          <option value="all">All types</option>
-          {submissionTypes.map(t => <option key={t} value={t}>{t}</option>)}
-          <option value={FRIEND_CODE_TYPE}>{FRIEND_CODE_TYPE}</option>
-        </select>
+        {totalCount > 0 && (
+          <OptionMenu
+            label="Filter submissions by type"
+            options={[
+              { value: 'all', label: 'All types' },
+              ...[...submissionTypes, FRIEND_CODE_TYPE].map(t => ({ value: t, label: t })),
+            ]}
+            value={typeFilter}
+            onChange={setTypeFilter}
+          />
+        )}
       </div>
 
       {isLoading ? (

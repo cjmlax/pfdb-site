@@ -3,19 +3,27 @@
 
 import { PIVOT_X, PIVOT_Y, ROW_STEP as STEP } from './frogArt';
 
-export type SetImageMode = 'light' | 'dark';
+// 'app' has the look of the game's own set window.
+export type SetImageMode = 'light' | 'dark' | 'app';
 
-// The detailed image also lists the frogs and their levels.
+// The detailed image also shows the whole set's code and lists the frogs.
 export interface SetDetails {
-  frogs:    { name: string; level: number | null }[];
-  minLevel: number | null;
+  frogs: { name: string; id: string }[]; // id is the Frog_ID, e.g. "18:11:0"
+  code:  string; // the whole set as the game writes it (see gameSetCode)
 }
 
-// The site's own light and dark colors (index.css).
+// The site's own light and dark colors (index.css), and the game's, from a
+// screenshot (.set-stage.is-app in App.css shows the same ones).
 const COLORS = {
-  light: { bg: '#ffffff', heading: '#08060d', text: '#6b6375', border: '#e5e4e7' },
-  dark:  { bg: '#16171d', heading: '#f3f4f6', text: '#9ca3af', border: '#2e303a' },
+  light: { bg: '#ffffff', title: '#08060d', heading: '#08060d', text: '#6b6375', border: '#e5e4e7' },
+  dark:  { bg: '#16171d', title: '#f3f4f6', heading: '#f3f4f6', text: '#9ca3af', border: '#2e303a' },
+  app:   { bg: '#e2c17f', title: '#ffffff', heading: '#2b1709', text: '#4a2c14', border: '#8f6d3c' },
 };
+const APP_BG_END = '#b6955a'; // the tan darkens toward the bottom
+const APP_BAND = '#a1b151';   // green, behind the title
+const APP_FRAME = '#74371a';
+// The rim between the frame and the tan: lit at the top, in shadow at the bottom.
+const APP_RIM = '#e2c189', APP_RIM_END = '#471a08';
 const FONT = "system-ui, 'Segoe UI', Roboto, sans-serif";
 
 // Same geometry as .frog-row in App.css, in sprite pixels.
@@ -25,11 +33,23 @@ const OVERHANG = 34; // how far the end frogs' feet reach past their slots
 const PAD = 40;
 const TITLE_SIZE = 40, TITLE_H = 68;
 const LIST_SIZE = 24, LINE_H = 38, LIST_GAP = 28, COL_GAP = 48;
+const CODE_GAP = 6; // between the separator and the set's code
+const FRAME = 16, RIM = 6, FRAME_RADIUS = 24; // app mode's border
+const BAND_H = 84, BAND_GAP = 30;             // and its title band
 
-const levelText = (n: number | null) => `Level: ${n ?? '—'}`;
+const toRgb = (hex: string) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+
+// Shades from one color to another. Gradients are drawn as this many flat strips,
+// too close in color to tell apart, so that a GIF's palette can hold them exactly.
+const SHADES = 24;
+function shades(from: string, to: string): number[][] {
+  const a = toRgb(from), b = toRgb(to);
+  return Array.from({ length: SHADES }, (_, i) => a.map((v, k) => Math.round(v + ((b[k] - v) * i) / (SHADES - 1))));
+}
 
 // A canvas sized for the set, and a function that draws the set on it from the
-// frogs' sprite canvases (a missing one leaves a gap). `bg` is its background RGB.
+// frogs' sprite canvases (a missing one leaves a gap). `flat` is
+// the RGB of every flat color in the background, the main one first.
 export function createSetCanvas({ count, title, mode, details, readBack = false }: {
   count: number; title: string; mode: SetImageMode; details?: SetDetails;
   readBack?: boolean; // the pixels will be read repeatedly
@@ -40,35 +60,66 @@ export function createSetCanvas({ count, title, mode, details, readBack = false 
 
   const titleFont = `600 ${TITLE_SIZE}px ${FONT}`;
   const listFont  = `400 ${LIST_SIZE}px ${FONT}`;
-  const boldFont  = `600 ${LIST_SIZE}px ${FONT}`;
   const rowW = count * STEP + OVERHANG * 2;
-  const minText = `Minimum Level: ${details?.minLevel ?? '—'}`;
-  const numW   = 34;
-  const nameW  = details ? Math.max(...details.frogs.map(f => width(f.name, listFont))) : 0;
-  const levelW = details ? Math.max(...details.frogs.map(f => width(levelText(f.level), listFont))) : 0;
-  const listW  = details ? Math.max(numW + nameW + COL_GAP + levelW, width(minText, boldFont)) : 0;
+  const numW  = 34;
+  const nameW = details ? Math.max(...details.frogs.map(f => width(f.name, listFont))) : 0;
+  const idW   = details ? Math.max(...details.frogs.map(f => width(f.id, listFont))) : 0;
+  const listW = details ? numW + nameW + COL_GAP + idW : 0;
+  const codeW = details ? width(details.code, listFont) : 0;
 
-  const W = Math.ceil(Math.max(rowW, title ? width(title, titleFont) : 0, listW)) + PAD * 2;
-  const H = PAD * 2 + (title ? TITLE_H : 0) + ROW_H
-    + (details ? LIST_GAP * 2 + LINE_H * (details.frogs.length + 1) : 0);
+  const app = mode === 'app';
+  const pad = app ? FRAME + PAD : PAD;
+  const titleY = app ? FRAME + (RIM + BAND_H) / 2 : PAD + TITLE_SIZE / 2;
+  const rowY = !title ? pad : app ? FRAME + BAND_H + BAND_GAP : PAD + TITLE_H;
+
+  const W = Math.ceil(Math.max(rowW, title ? width(title, titleFont) : 0, listW, codeW)) + pad * 2;
+  const H = rowY + ROW_H + pad
+    + (details ? LIST_GAP * 2 + CODE_GAP + LINE_H * (details.frogs.length + 1) : 0);
   canvas.width = W;
   canvas.height = H;
 
   const c = COLORS[mode];
-  const bg = [1, 3, 5].map(i => parseInt(c.bg.slice(i, i + 2), 16));
+  const tan = shades(c.bg, APP_BG_END), rim = shades(APP_RIM, APP_RIM_END);
+  const flat = app ? [...tan, ...rim, toRgb(APP_BAND), toRgb(APP_FRAME)] : [toRgb(c.bg)];
+
+  const paintApp = () => {
+    ctx.fillStyle = APP_FRAME;
+    ctx.fillRect(0, 0, W, H);
+    // A rounded box this far in from the edges, shaded from top to bottom.
+    const box = (inset: number, colors: number[][], band = false) => {
+      const h = H - inset * 2, at = (i: number) => inset + Math.round((h * i) / colors.length);
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(inset, inset, W - inset * 2, h, FRAME_RADIUS + FRAME - inset);
+      ctx.clip();
+      colors.forEach((rgb, i) => {
+        ctx.fillStyle = `rgb(${rgb.join()})`;
+        ctx.fillRect(0, at(i), W, at(i + 1) - at(i));
+      });
+      if (band) {
+        ctx.fillStyle = APP_BAND;
+        ctx.fillRect(0, 0, W, FRAME + BAND_H);
+      }
+      ctx.restore();
+    };
+    box(FRAME, rim);
+    box(FRAME + RIM, tan, !!title);
+  };
 
   const paint = (sprites: (HTMLCanvasElement | null)[]) => {
-    ctx.fillStyle = c.bg;
-    ctx.fillRect(0, 0, W, H);
+    if (app) paintApp();
+    else {
+      ctx.fillStyle = c.bg;
+      ctx.fillRect(0, 0, W, H);
+    }
     ctx.textBaseline = 'middle';
-    let y = PAD;
+    let y = rowY;
 
     if (title) {
       ctx.font = titleFont;
-      ctx.fillStyle = c.heading;
+      ctx.fillStyle = c.title;
       ctx.textAlign = 'center';
-      ctx.fillText(title, W / 2, y + TITLE_SIZE / 2);
-      y += TITLE_H;
+      ctx.fillText(title, W / 2, titleY);
     }
 
     const firstX = W / 2 - ((count - 1) * STEP) / 2;
@@ -85,30 +136,30 @@ export function createSetCanvas({ count, title, mode, details, readBack = false 
     if (details) {
       y += LIST_GAP;
       ctx.fillStyle = c.border;
-      ctx.fillRect(PAD, y, W - PAD * 2, 1);
-      y += LIST_GAP;
+      ctx.fillRect(pad, y, W - pad * 2, 1);
+      y += CODE_GAP;
 
-      const left = (W - listW) / 2, right = left + listW;
-      const line = (n: number) => y + LINE_H * n + LINE_H / 2;
-      ctx.font = boldFont;
-      ctx.fillStyle = c.heading;
-      ctx.textAlign = 'center';
-      ctx.fillText(minText, W / 2, line(0));
       ctx.font = listFont;
+      ctx.fillStyle = c.text;
+      ctx.textAlign = 'center';
+      ctx.fillText(details.code, W / 2, y + LINE_H / 2);
+      y += LINE_H + LIST_GAP;
+
+      const left = (W - listW) / 2, nameX = left + numW, idX = nameX + nameW + COL_GAP;
+      const line = (n: number) => y + LINE_H * n + LINE_H / 2;
+      ctx.textAlign = 'left';
       details.frogs.forEach((f, i) => {
-        ctx.textAlign = 'left';
         ctx.fillStyle = c.text;
-        ctx.fillText(`${i + 1}.`, left, line(i + 1));
+        ctx.fillText(`${i + 1}.`, left, line(i));
         ctx.fillStyle = c.heading;
-        ctx.fillText(f.name, left + numW, line(i + 1));
-        ctx.textAlign = 'right';
+        ctx.fillText(f.name, nameX, line(i));
         ctx.fillStyle = c.text;
-        ctx.fillText(levelText(f.level), right, line(i + 1));
+        ctx.fillText(f.id, idX, line(i));
       });
     }
   };
 
-  return { canvas, ctx, bg, paint };
+  return { canvas, ctx, flat, paint };
 }
 
 export function saveSetFile(blob: Blob, title: string, suffix: string): void {

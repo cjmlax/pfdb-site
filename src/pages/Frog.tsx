@@ -3,8 +3,9 @@ import { useParams, useNavigate } from 'react-router';
 import { useQuery, useQueries, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { type SortingState } from '@tanstack/react-table';
 import {
-  fetchFrogById, fetchFrogByFrogId, fetchTable, fetchMutations, fetchBreedFrogs, fetchFrogStats,
+  fetchFrogById, fetchFrogByFrogId, fetchTable, fetchMutations, fetchBreedFrogs, fetchFrogStats, type AwardFields,
 } from '../api/teable';
+import AwardsTable from '../components/AwardsTable';
 import ComboBox, { type ComboOption } from '../components/ComboBox';
 import FrogTextInput from '../components/FrogTextInput';
 import WeeklyTable, { type WeeklyFields, WEEKLY_FROG_FIELDS } from '../components/WeeklyTable';
@@ -86,6 +87,7 @@ export default function Frog() {
   const { data: breeds } = useQuery({ queryKey: ['table', 'breeds'], queryFn: () => fetchTable<BreedFields>('breeds') });
   const { data: levels } = useQuery({ queryKey: ['table', 'levels'], queryFn: () => fetchTable<LevelFields>('levels') });
   const { data: weekly } = useQuery({ queryKey: ['table', 'weekly'], queryFn: () => fetchTable<WeeklyFields>('weekly') });
+  const { data: awards } = useQuery({ queryKey: ['table', 'awards'], queryFn: () => fetchTable<AwardFields>('awards') });
   const { data: mutations } = useQuery({ queryKey: ['mutations'], queryFn: fetchMutations });
 
   const { spoilers } = useSpoilers();
@@ -185,6 +187,14 @@ export default function Frog() {
     if (!weekly || !fullname) return [];
     return weekly.filter(set => WEEKLY_FROG_FIELDS.some(f => set.fields[f] === fullname));
   }, [weekly, fullname]);
+
+  // Awards that call for this frog.
+  const awardMatches = useMemo(
+    () => (awards && frog ? awards.filter(a => a.fields.awardFrogs?.some(f => f.id === frog.id)) : []),
+    [awards, frog],
+  );
+
+  const highlightIds = useMemo(() => new Set(frog ? [frog.id] : []), [frog]);
 
   const highlightNames = useMemo(
     () => (fullname ? new Set([fullname]) : new Set<string>()),
@@ -359,17 +369,22 @@ export default function Frog() {
           )}
 
           <div className="breed-weekly">
-            <h2 className="breed-weekly-title">
-              Weekly Sets featuring {fullname}{' '}
-              <span className="breed-weekly-count">({weeklyMatches.length})</span>
-            </h2>
             <WeeklyTable
+              title={<>Weekly Sets featuring {fullname}</>}
               data={weeklyMatches}
               sorting={weeklySort}
               onSortingChange={setWeeklySort}
               paginate={false}
               highlightNames={highlightNames}
             />
+          </div>
+
+          <div className="breed-weekly">
+            <h2 className="breed-weekly-title">
+              Awards featuring {fullname}{' '}
+              <span className="breed-weekly-count">({awardMatches.length})</span>
+            </h2>
+            <AwardsTable data={awardMatches} highlightIds={highlightIds} />
           </div>
 
           {spoilers && (

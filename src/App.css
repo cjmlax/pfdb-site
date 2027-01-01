@@ -1016,7 +1016,7 @@ a.plain-link:hover {
 
 /* ─── Set Builder page ────────────────────────────────────────────────────── */
 
-/* The stage has its own light/dark switch, separate from the page's theme.
+/* The stage has its own choice of background, separate from the page's theme.
    Colors match the downloads (setImage.ts). */
 .set-stage {
   position: relative;
@@ -1028,11 +1028,36 @@ a.plain-link:hover {
 .set-stage.is-light { background: #fff;    color: #6b6375; }
 .set-stage.is-dark  { background: #16171d; color: #9ca3af; }
 
-.set-stage-mode {
+/* The game's set window: a brown frame, then a thin rim (the background here) lit
+   at the top and in shadow at the bottom, then the tan. The padding gives up what
+   the thicker border takes, so the stage stays the same size. */
+.set-stage.is-app {
+  padding: 39px 11px 15px;
+  border: 10px solid #74371a;
+  border-radius: 24px;
+  background: linear-gradient(#e2c189, #471a08) padding-box;
+  color: #4a2c14;
+}
+
+.set-stage.is-app::before {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  border-radius: 10px;
+  background: linear-gradient(#e2c17f, #b6955a);
+}
+
+.set-stage.is-app > .frog-row-box { position: relative; } /* above the tan */
+
+.set-stage > .option-menu {
   position: absolute;
   top: 8px;
   left: 8px;
-  z-index: 1;
+  z-index: 20;
+  margin: 0;
+}
+
+.option-menu-icon-btn {
   display: flex;
   padding: 6px;
   background: none;
@@ -1042,7 +1067,7 @@ a.plain-link:hover {
   cursor: pointer;
 }
 
-.set-stage-mode:hover {
+.option-menu-icon-btn:hover {
   background: var(--accent-bg);
 }
 
@@ -1080,10 +1105,47 @@ a.plain-link:hover {
 }
 
 .set-min-level {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
   margin: 12px 0;
   font-size: 15px;
   font-style: italic;
 }
+
+.set-info {
+  display: flex;
+  padding: 2px;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: help;
+}
+
+.set-info-text {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 4px);
+  z-index: 20;
+  width: max-content;
+  max-width: min(340px, calc(100vw - 60px));
+  padding: 8px 11px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+  color: var(--text-h);
+  font-size: 13px;
+  font-style: normal;
+  line-height: 1.45;
+  visibility: hidden;
+}
+
+/* Focus covers keyboards and taps. */
+.set-info:hover + .set-info-text,
+.set-info:focus + .set-info-text { visibility: visible; }
 
 .set-rows {
   display: flex;
@@ -1173,6 +1235,10 @@ a.plain-link:hover {
 @media (max-width: 768px) {
   .set-stage {
     padding: 44px 10px 16px;
+  }
+
+  .set-stage.is-app {
+    padding: 35px 1px 7px;
   }
 
   .set-rows {
@@ -3153,13 +3219,16 @@ main {
   font-weight: 400;
 }
 
-/* Title + Export CSV button on one row */
+/* Title, then its filter menu beside it, with Export CSV at the far end. Wraps
+   when they don't fit on one row. */
 .breed-weekly-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
+  column-gap: 14px;
 }
+
+.breed-weekly-head > .csv-btn { margin-left: auto; }
 
 /* Export CSV toolbar above the breed value grid */
 .breed-grid-toolbar {
@@ -3968,6 +4037,36 @@ a.csv-btn {
   font-weight: 600;
 }
 
+/* Awards table: descriptions stay on one line until their arrow is pressed. The
+   width is the same either way, so the other columns don't move. */
+.award-description {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  width: 260px;
+}
+
+.award-description > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.award-description.is-open > span { white-space: normal; }
+
+.award-description > button {
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.award-description > button:hover { color: var(--accent); }
+.award-description.is-open > button { transform: rotate(180deg); }
+
 /* "Completed" checkbox column — narrow and centered, same idea as .pin-cell */
 .weekly-complete-cell {
   width: 28px;
@@ -3975,9 +4074,13 @@ a.csv-btn {
   text-align: center;
 }
 
-.weekly-hide-completed-btn {
+.option-menu {
+  position: relative;
   display: inline-block;
   margin-bottom: 8px;
+}
+
+.option-menu-btn {
   background: var(--code-bg);
   border: 1px solid var(--border);
   color: var(--text-h);
@@ -3989,14 +4092,69 @@ a.csv-btn {
   transition: background 0.15s, border-color 0.15s, color 0.15s;
 }
 
-.weekly-hide-completed-btn:hover {
+.option-menu-btn:hover {
   background: var(--accent-bg);
 }
 
-.weekly-hide-completed-btn.active {
+.option-menu-btn.active {
   background: var(--accent-bg);
   border-color: var(--accent-border);
   color: var(--accent);
+}
+
+.option-menu-panel {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-width: 100%;
+  padding: 4px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+}
+
+.option-menu-panel > button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--text);
+  font-size: 14px;
+  font-family: var(--sans);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.option-menu-panel > button:hover,
+.option-menu-panel > button:focus-visible {
+  background: var(--code-bg);
+  color: var(--text-h);
+}
+
+/* The filter in use. */
+.option-menu-panel > button[aria-checked="true"] {
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+
+/* Beside a page title: wide enough for the menu, which then can't overhang. */
+.table-toolbar > .option-menu {
+  min-width: 180px;
+  margin-bottom: 0;
+}
+
+.table-toolbar > .option-menu > .option-menu-btn {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
 }
 
 /* Corner cell is sticky in both axes (top via parent thead, left explicitly) */

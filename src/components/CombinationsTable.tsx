@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { fetchTable } from '../api/teable';
+import OptionMenu, { type MenuOption } from './OptionMenu';
 import ImageLightbox from './ImageLightbox';
 import { frogIdsParam, frogPath, frogSearch } from '../utils/frogIds';
 
@@ -34,14 +35,13 @@ function breedCode(frogId: string | null): string | null {
   return frogId?.split(':')[2] ?? null;
 }
 
-// Cycles All → Same Breed → Same Level, comparing each partner to this frog.
-const partnerFilters = ['all', 'breed', 'level'] as const;
-type PartnerFilter = (typeof partnerFilters)[number];
-const partnerFilterLabels: Record<PartnerFilter, string> = {
-  all:   'All Mutations',
-  breed: 'Same Breed',
-  level: 'Same Level',
-};
+// The filters compare each partner to this frog.
+type PartnerFilter = 'all' | 'breed' | 'level';
+const PARTNER_FILTERS: MenuOption<PartnerFilter>[] = [
+  { value: 'all',   label: 'All Mutations' },
+  { value: 'breed', label: 'Same Breed' },
+  { value: 'level', label: 'Same Level' },
+];
 
 type SortKey = 'thisName' | 'partnerName' | 'resultName';
 interface Sort { key: SortKey; desc: boolean }
@@ -140,17 +140,16 @@ export default function CombinationsTable({ rows, thisHeader }: {
 
   return (
     <div className="special-combo-panel">
-      <h2 className="breed-weekly-title">
-        Known Mutations{' '}
-        <span className="breed-weekly-count">({visibleRows.length})</span>
-      </h2>
-      <button
-        type="button"
-        className={`weekly-hide-completed-btn${filter === 'all' ? '' : ' active'}`}
-        onClick={() => setFilter(partnerFilters[(partnerFilters.indexOf(filter) + 1) % partnerFilters.length])}
-      >
-        {partnerFilterLabels[filter]}
-      </button>
+      <div className="breed-weekly-head">
+        <h2 className="breed-weekly-title">
+          Known Mutations{' '}
+          <span className="breed-weekly-count">({visibleRows.length})</span>
+        </h2>
+        {/* Goes by the unfiltered rows, so a filter that matches nothing can be undone. */}
+        {rows.length > 0 && (
+          <OptionMenu label="Filter mutations" options={PARTNER_FILTERS} value={filter} onChange={setFilter} />
+        )}
+      </div>
       <div className="table-wrapper">
         <table>
           <thead>

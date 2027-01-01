@@ -2,7 +2,8 @@ import { useState, useMemo, useEffect, useRef, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { useQuery, useQueries } from '@tanstack/react-query';
 import { type SortingState } from '@tanstack/react-table';
-import { fetchTable, fetchBreedFrogs, fetchMutations, fetchFrogById } from '../api/teable';
+import { fetchTable, fetchBreedFrogs, fetchMutations, fetchFrogById, type AwardFields, type TeableRecord } from '../api/teable';
+import AwardsTable from '../components/AwardsTable';
 import ComboBox, { type ComboOption } from '../components/ComboBox';
 import WeeklyTable, { type WeeklyFields, WEEKLY_FROG_FIELDS } from '../components/WeeklyTable';
 import { pairScreenshotUrls } from '../utils/attachments';
@@ -11,7 +12,9 @@ import FrogSprite from '../components/FrogSprite';
 import { formatNum } from '../utils/format';
 import { downloadCsv } from '../utils/csv';
 import { breedOptionsFrom } from '../utils/breeds';
+import { frogNameFromId } from '../utils/frogIds';
 import { useBreedSort } from '../hooks/useBreedSort';
+import { useFrogOptions } from '../hooks/useFrogOptions';
 import { useSpoilers } from '../hooks/useSpoilers';
 
 // ── Interfaces ────────────────────────────────────────────────────────────────
@@ -264,6 +267,15 @@ export default function Breed() {
     return ids;
   }, [frogs]);
 
+  // ── Awards featuring this breed ───────────────────────────────────────────
+  const { data: awards } = useQuery({ queryKey: ['table', 'awards'], queryFn: () => fetchTable<AwardFields>('awards') });
+  const { lookup } = useFrogOptions(); // names the awards' frogs in the export
+
+  const awardMatches = useMemo(
+    () => (awards ?? []).filter(a => a.fields.awardFrogs?.some(f => breedFrogIds.has(f.id))),
+    [awards, breedFrogIds],
+  );
+
   const specials = useMemo(() => {
     if (!breedFrogIds.size) return [];
     return (mutations ?? []).flatMap(m => {
@@ -361,13 +373,13 @@ export default function Breed() {
     downloadCsv(`${breed.label} ${stat} grid`, rows);
   }
 
-  function handleExportWeekly() {
+  function handleExportWeekly(sets: TeableRecord<WeeklyFields>[]) {
     if (!breed) return;
     const rows: (string | number | '')[][] = [
       ['Name', 'Year-Set', 'Stamp', 'Min Lvl',
         ...WEEKLY_FROG_FIELDS.map((_, i) => `Frog ${String.fromCharCode(65 + i)}`)],
     ];
-    weeklyMatches.forEach(set => {
+    sets.forEach(set => {
       rows.push([
         set.fields.SetName ?? '',
         set.fields.SetDate ?? '',
@@ -377,6 +389,26 @@ export default function Breed() {
       ]);
     });
     downloadCsv(`${breed.label} weekly sets`, rows);
+  }
+
+  function handleExportAwards() {
+    if (!breed) return;
+    const frogCols = Math.max(...awardMatches.map(a => a.fields.awardFrogs?.length ?? 0));
+    const rows: (string | number | '')[][] = [
+      ['Number', 'Name', 'Description', 'Reward (XP)', ...Array.from({ length: frogCols }, (_, i) => `Frog ${i + 1}`)],
+    ];
+    [...awardMatches]
+      .sort((a, b) => (a.fields.awardNumber ?? 0) - (b.fields.awardNumber ?? 0))
+      .forEach(({ fields: a }) => {
+        rows.push([
+          a.awardNumber ?? '',
+          a.awardName ?? '',
+          a.awardDescription ?? '',
+          a.awardXP ?? '',
+          ...Array.from({ length: frogCols }, (_, i) => frogNameFromId(a.awardFrogs?.[i]?.title ?? '', lookup)),
+        ]);
+      });
+    downloadCsv(`${breed.label} awards`, rows);
   }
 
   // ── Crosshair hover ───────────────────────────────────────────────────────
@@ -575,22 +607,32 @@ export default function Breed() {
 
       {breed !== null && (
         <div className="breed-weekly">
-          <div className="breed-weekly-head">
-            <h2 className="breed-weekly-title">
-              Weekly Sets featuring {breed.label}{' '}
-              <span className="breed-weekly-count">({weeklyMatches.length})</span>
-            </h2>
-            {weeklyMatches.length > 0 && (
-              <button className="csv-btn" onClick={handleExportWeekly}>⬇ Export CSV</button>
-            )}
-          </div>
           <WeeklyTable
+            title={<>Weekly Sets featuring {breed.label}</>}
+            titleAction={showing => showing.length > 0 && (
+              <button className="csv-btn" onClick={() => handleExportWeekly(showing)}>⬇ Export CSV</button>
+            )}
             data={weeklyMatches}
             sorting={weeklySort}
             onSortingChange={setWeeklySort}
             paginate={false}
             highlightNames={breedFrogNames}
           />
+        </div>
+      )}
+
+      {breed !== null && (
+        <div className="breed-weekly">
+          <div className="breed-weekly-head">
+            <h2 className="breed-weekly-title">
+              Awards featuring {breed.label}{' '}
+              <span className="breed-weekly-count">({awardMatches.length})</span>
+            </h2>
+            {awardMatches.length > 0 && (
+              <button className="csv-btn" onClick={handleExportAwards}>⬇ Export CSV</button>
+            )}
+          </div>
+          <AwardsTable data={awardMatches} highlightIds={breedFrogIds} />
         </div>
       )}
 

@@ -1,27 +1,34 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useAuth } from 'react-oidc-context';
 import { useLocation, useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { fetchTable } from '../api/teable';
 import ComboBox from '../components/ComboBox';
 import FrogRowSlots from '../components/FrogRow';
 import FrogTextInput from '../components/FrogTextInput';
-import { IconMoon, IconSun } from '../components/IconTheme';
+import { IconMoon, IconPhone, IconSun } from '../components/IconTheme';
 import IconVerified from '../components/IconVerified';
+import OptionMenu, { type MenuOption } from '../components/OptionMenu';
 import { useFrogEntry } from '../hooks/useFrogEntry';
 import { useFrogLook } from '../hooks/useFrogLook';
 import { useFrogOptions, type FrogOptions } from '../hooks/useFrogOptions';
 import { breedLevel } from '../utils/breeds';
 import {
-  EMPTY_FROG, decodeFrogParam, encodeFrogParam, frogName, isComplete, type CompleteFrogSel, type FrogSel,
+  EMPTY_FROG, decodeFrogParam, encodeFrogParam, frogId, frogName, gameSetCode, isComplete,
+  type CompleteFrogSel, type FrogSel,
 } from '../utils/frogIds';
 import { setLoopSeconds } from '../utils/frogArt';
 import { downloadSetGif } from '../utils/setGif';
-import { downloadSetImage, type SetImageMode } from '../utils/setImage';
+import { downloadSetImage, type SetDetails, type SetImageMode } from '../utils/setImage';
 
 const MAX_SET_FROGS = 8;
 const MAX_TITLE = 40;
 const URL_DELAY_MS = 300; // browsers limit how often a page may rewrite its URL
+
+const MODES: MenuOption<SetImageMode>[] = [
+  { value: 'light', label: 'Light theme', icon: <IconSun /> },
+  { value: 'dark',  label: 'Dark theme',  icon: <IconMoon /> },
+  { value: 'app',   label: 'App theme',   icon: <IconPhone /> },
+];
 
 interface Row { key: number; sel: FrogSel }
 
@@ -64,6 +71,15 @@ function IconArrow({ down = false }: { down?: boolean }) {
   return (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       {down ? <path d="M12 5v14M5 12l7 7 7-7"/> : <path d="M12 19V5M5 12l7-7 7 7"/>}
+    </svg>
+  );
+}
+
+function IconInfo() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="10"/>
+      <path d="M12 16v-5M12 8h.01"/>
     </svg>
   );
 }
@@ -140,7 +156,6 @@ function SetRow({
 // ── Page ──────────────────────────────────────────────────────────────────────
 
 export default function SetBuilder() {
-  const auth = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const options = useFrogOptions();
@@ -152,7 +167,7 @@ export default function SetBuilder() {
   const [mode, setMode] = useState<SetImageMode>(pageTheme);
   const [notice, setNotice] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  const [gifPercent, setGifPercent] = useState<number | null>(null); // while a GIF is being made
+  const [gif, setGif] = useState<{ detailed: boolean; percent: number } | null>(null); // while a GIF is being made
   const rowRef = useRef<HTMLDivElement>(null);
 
   // The set lives in the URL (?frogs=18:11:0_18:4:0&title=…) so it can be shared
@@ -172,7 +187,9 @@ export default function SetBuilder() {
   const complete = frogs.map(f => f.sel).filter((s): s is CompleteFrogSel => isComplete(s));
   const allValid = complete.length === frogs.length;
   const ready = allValid && frogs.length > 0;
-  const frogString = lookup ? encodeFrogParam(complete, lookup) : '';
+  const frogString = lookup ? encodeFrogParam(complete, lookup) : ''; // for the URL
+  const ids = complete.map(s => lookup && frogId(s, lookup));
+  const setCode = gameSetCode(ids.filter(id => id !== null)); // for copying and the detailed downloads
   const cleanTitle = title.trim();
   // Written by hand to keep the Frog_IDs' colons readable, as in frogSearch.
   const parts = [frogString && `frogs=${frogString}`, cleanTitle && new URLSearchParams({ title: cleanTitle }).toString()].filter(Boolean);
@@ -201,24 +218,20 @@ export default function SetBuilder() {
   const levels = frogs.map(f => levelOf(f.sel)).filter((n): n is number => n !== null);
   const minLevel = levels.length ? Math.max(...levels) : null;
 
-  function save() {
-    if (!auth.isAuthenticated) {
-      void auth.signinRedirect({ state: { returnTo: location.pathname + search } });
-      return;
-    }
-    // TODO: save to the user's account once that's designed.
-    setNotice('Saving sets to your account is coming soon.');
-  }
-
   async function copy() {
     setNotice(null);
     try {
-      await navigator.clipboard.writeText(frogString);
+      await navigator.clipboard.writeText(setCode);
       setCopied(true);
     } catch {
-      setNotice(`Your browser blocked copying. The set's string is ${frogString}`);
+      setNotice(`Your browser blocked copying. The set's string is ${setCode}`);
     }
   }
+
+  const setDetails = (): SetDetails => ({
+    frogs: complete.map((s, i) => ({ name: frogName(s), id: ids[i] ?? '—' })),
+    code:  setCode,
+  });
 
   async function download(detailed: boolean) {
     setNotice(null);
@@ -227,9 +240,7 @@ export default function SetBuilder() {
         slots: [...(rowRef.current?.children ?? [])] as HTMLElement[],
         title: cleanTitle,
         mode,
-        details: detailed
-          ? { frogs: complete.map(s => ({ name: frogName(s), level: levelOf(s) })), minLevel }
-          : undefined,
+        details: detailed ? setDetails() : undefined,
       });
     } catch (e) {
       setNotice((e as Error).message);
@@ -241,20 +252,25 @@ export default function SetBuilder() {
   const looks = complete.map(s => lookOf(s.base.id, s.sec.id, s.breed.id));
   const animated = setLoopSeconds(looks) !== null;
 
-  async function downloadGif() {
+  async function downloadGif(detailed: boolean) {
     setNotice(null);
-    setGifPercent(0);
+    setGif({ detailed, percent: 0 });
     try {
-      await downloadSetGif({ looks, title: cleanTitle, mode, onProgress: f => setGifPercent(Math.floor(f * 100)) });
+      await downloadSetGif({
+        looks,
+        title: cleanTitle,
+        mode,
+        details: detailed ? setDetails() : undefined,
+        onProgress: f => setGif({ detailed, percent: Math.floor(f * 100) }),
+      });
     } catch (e) {
       setNotice((e as Error).message);
     } finally {
-      setGifPercent(null);
+      setGif(null);
     }
   }
 
   const last = frogs.length - 1;
-  const nextMode = mode === 'dark' ? 'light' : 'dark';
   const emptyRows = Array.from({ length: MAX_SET_FROGS - frogs.length }, (_, i) =>
     (i === 0 ? set.draft : { key: `empty-${frogs.length + i}`, sel: EMPTY_FROG }));
 
@@ -262,20 +278,9 @@ export default function SetBuilder() {
     <div>
       <h1>Set Builder</h1>
       <p className="search-hint" style={{ marginTop: 0 }}>
-        Design your own set of up to {MAX_SET_FROGS} frogs. Frogs appear left to right in the order they're listed, and the
-        same frog can be used more than once. The page's link always holds your set, so you can bookmark or share it.
-      </p>
-
+        This page allows you to design and share your own frog sets. As frogs are added below, they'll appear in the preview box. Frogs can be reordered using the up and down arrows, or removed with the trash can icon beside it. The page's URL can be bookmarked and shared, or the options below the preview box allow for additional ways to save and share your set.</p>
       <div className={`set-stage is-${mode}`}>
-        <button
-          type="button"
-          className="set-stage-mode"
-          onClick={() => setMode(nextMode)}
-          aria-label={`Switch to a ${nextMode} background`}
-          title={`Switch to a ${nextMode} background (also used for downloads)`}
-        >
-          {mode === 'dark' ? <IconSun /> : <IconMoon />}
-        </button>
+        <OptionMenu label="Background (also used for downloads)" options={MODES} value={mode} onChange={setMode} iconOnly />
         <div className="frog-row-box">
           <div className="frog-row" ref={rowRef}>
             <FrogRowSlots frogs={frogs} />
@@ -295,22 +300,33 @@ export default function SetBuilder() {
           disabled={!loaded}
           onChange={e => setTitle(e.target.value)}
         />
-        <button type="button" className="csv-btn" onClick={save}>
-          {auth.isAuthenticated ? 'Save to Account' : 'Sign in to Save'}
+        {/* TODO: save to the user's account (signing in first) once that's designed. */}
+        <button type="button" className="csv-btn" disabled title="Feature coming soon.">
+          Save to Account
         </button>
         <button type="button" className="csv-btn" disabled={!ready} onClick={() => void copy()}>
           {copied ? 'Copied!' : 'Copy String to Clipboard'}
         </button>
         <button type="button" className="csv-btn" disabled={!ready} onClick={() => void download(false)}>Download Frog Image</button>
         <button type="button" className="csv-btn" disabled={!ready} onClick={() => void download(true)}>Download Detailed Set Image</button>
-        {(animated || gifPercent !== null) && (
-          <button type="button" className="csv-btn" disabled={!ready || gifPercent !== null} onClick={() => void downloadGif()}>
-            {gifPercent === null ? 'Download Animated GIF' : `Creating GIF… ${gifPercent}%`}
+        {(animated || gif) && [false, true].map(detailed => (
+          <button key={String(detailed)} type="button" className="csv-btn" disabled={!ready || gif !== null} onClick={() => void downloadGif(detailed)}>
+            {gif?.detailed === detailed
+              ? `Creating GIF… ${gif.percent}%`
+              : `Download ${detailed ? 'Detailed' : 'Animated'} GIF`}
           </button>
-        )}
+        ))}
       </div>
       <p className="set-notice" role="status">{notice}</p>
-      <p className="set-min-level">Minimum Level: {minLevel ?? '—'}</p>
+      <div className="set-min-level">
+        <button type="button" className="set-info" aria-label="About the minimum level" aria-describedby="set-min-level-help">
+          <IconInfo />
+        </button>
+        <span className="set-info-text" role="tooltip" id="set-min-level-help">
+          The minimum player level required to complete the set without gifted frogs. This will match the highest level frog in the set.
+        </span>
+        Minimum Level: {minLevel ?? '—'}
+      </div>
 
       <ol className="set-rows">
         {frogs.map((f, i) => (

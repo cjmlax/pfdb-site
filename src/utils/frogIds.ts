@@ -77,6 +77,19 @@ export function frogIdsParam(ids: (string | null | undefined)[]): string {
   return ids.filter((id): id is string => !!id).join('_');
 }
 
+// Frog_IDs → the game's own code for a set: each frog's quantity, then its
+// Frog_ID, joined with commas. Only neighbours are counted together, which keeps
+// the set's order: 2:3:4, 3:4:5, 3:4:5, 2:3:4 → "1:2:3:4,2:3:4:5,1:2:3:4".
+export function gameSetCode(ids: string[]): string {
+  const runs: { id: string; count: number }[] = [];
+  for (const id of ids) {
+    const last = runs.at(-1);
+    if (last?.id === id) last.count++;
+    else runs.push({ id, count: 1 });
+  }
+  return runs.map(r => `${r.count}:${r.id}`).join(',');
+}
+
 // The Frog page lives at /frog/<Frog_ID>, e.g. /frog/18:11:0.
 export function frogPath(frogId: string): string {
   return `/frog/${frogId}`;
@@ -109,6 +122,13 @@ export function decodeFrogParam(param: string | null, lk: FrogIdLookup): Complet
     const sec   = lk.sec.byCode.get(secC);
     return breed && base && sec ? [{ base, sec, breed }] : [];
   });
+}
+
+// The full name for a Frog_ID, or the Frog_ID itself if it's unknown or the
+// lookup hasn't loaded.
+export function frogNameFromId(id: string, lk: FrogIdLookup | null): string {
+  const sel = lk && decodeFrogParam(id, lk)[0];
+  return sel ? frogName(sel) : id;
 }
 
 // ── Text entry ──────────────────────────────────────────────────────────────
